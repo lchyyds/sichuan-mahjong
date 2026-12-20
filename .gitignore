@@ -1,4 +1,8 @@
 .DS_Store
 Thumbs.db
 node_modules/
+dist/
+.cf/
+.cloudflare/
+.wrangler/
 *.log

@@ -1,0 +1,122 @@
+/* Cloudflare Worker 主入口：认证 API + 排行榜 + 战绩 + Durable Objects 好友房 WebSocket + 静态资源 */
+import {
+  getSessionUser,
+  handleLeaderboard,
+  handleLogin,
+  handleLogout,
+  handleMe,
+  handleRecordSolo,
+  handleRegister,
+  handleUpdateProfile,
+  json,
+} from "./auth.js";
+import { MahjongRoom } from "./room.js";
+
+export { MahjongRoom };
+
+function randomRoomCode() {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(1000 + (arr[0] % 9000));
+}
+
+function getRoomNamespace(env, ctx) {
+  // Use ctx.exports.MahjongRoom when running under cf (preview-isolated), or env.ROOMS if bound
+  if (ctx && ctx.exports && ctx.exports.MahjongRoom) return ctx.exports.MahjongRoom;
+  return env.ROOMS;
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const method = request.method;
+
+    try {
+      // ===== Health =====
+      if (pathname === "/api/health") {
+        return json({ ok: true, ts: Date.now() });
+      }
+
+      // ===== Auth API =====
+      if (pathname === "/api/auth/register" && method === "POST") {
+        return await handleRegister(request, env);
+      }
+      if (pathname === "/api/auth/login" && method === "POST") {
+        return await handleLogin(request, env);
+      }
+      if (pathname === "/api/auth/logout" && method === "POST") {
+        return await handleLogout(request, env);
+      }
+      if (pathname === "/api/auth/me" && method === "GET") {
+        return await handleMe(request, env);
+      }
+      if (pathname === "/api/profile" && method === "POST") {
+        return await handleUpdateProfile(request, env);
+      }
+      if (pathname === "/api/leaderboard" && method === "GET") {
+        return await handleLeaderboard(env);
+      }
+      if (pathname === "/api/solo/record" && method === "POST") {
+        return await handleRecordSolo(request, env);
+      }
+
+      // ===== Online Room API =====
+      if (pathname === "/api/rooms" && method === "POST") {
+        const user = await getSessionUser(env, request);
+        if (!user) return json({ error: "请先登录后再创建好友房" }, 401);
+        const ns = getRoomNamespace(env, ctx);
+        // Try a few random 4-digit codes to avoid colliding with an active room
+        for (let tries = 0; tries < 6; tries++) {
+          const code = randomRoomCode();
+          const stub = ns.getByName(code);
+          const info = await stub.fetch(new Request(`https://room.internal/info?code=${code}`)).then((r) => r.json());
+          if (info.humans === 0 || info.phase === "lobby") {
+            return json({ code });
+          }
+        }
+        return json({ code: randomRoomCode() });
+      }
+
+      const roomInfoMatch = pathname.match(/^\/api\/rooms\/(\d{4})$/);
+      if (roomInfoMatch && method === "GET") {
+        const code = roomInfoMatch[1];
+        const ns = getRoomNamespace(env, ctx);
+        const stub = ns.getByName(code);
+        const res = await stub.fetch(new Request(`https://room.internal/info?code=${code}`));
+        return new Response(res.body, {
+          status: res.status,
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }
+
+      // ===== WebSocket Upgrade for Friend Room =====
+      const wsMatch = pathname.match(/^\/ws\/room\/(\d{4})$/);
+      if (wsMatch) {
+        const user = await getSessionUser(env, request);
+        if (!user) return new Response("请先登录", { status: 401 });
+        const code = wsMatch[1];
+        const ns = getRoomNamespace(env, ctx);
+        const stub = ns.getByName(code);
+        const fwdHeaders = new Headers(request.headers);
+        fwdHeaders.set("x-user-id", user.id);
+        fwdHeaders.set("x-user-nick", encodeURIComponent(user.nickname));
+        fwdHeaders.set("x-user-avatar", user.avatar);
+        const fwdReq = new Request(`https://room.internal/ws?code=${code}`, {
+          method: "GET",
+          headers: fwdHeaders,
+        });
+        return await stub.fetch(fwdReq);
+      }
+
+      // ===== Static Assets =====
+      if (env.ASSETS) {
+        return await env.ASSETS.fetch(request);
+      }
+      return new Response("Not Found", { status: 404 });
+    } catch (err) {
+      console.log(JSON.stringify({ level: "error", path: pathname, err: String(err && err.stack ? err.stack : err) }));
+      return json({ error: "服务暂时出错，请稍后再试" }, 500);
+    }
+  },
+};

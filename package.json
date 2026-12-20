@@ -1,0 +1,17 @@
+{
+  "name": "sichuan-mahjong",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "test": "node test/rules.test.cjs && node test/backend.test.js"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.0",
+    "cf": "^1.2.0",
+    "vite": "^8.4.4"
+  }
+}

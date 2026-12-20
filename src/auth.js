@@ -1,0 +1,330 @@
+/* 安全账号与会话系统：Web Crypto PBKDF2 + D1 持久化（零第三方依赖） */
+
+const SESSION_COOKIE = "scmj_sid";
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PBKDF2_ITERS = 100000;
+
+export const ALLOWED_AVATARS = new Set([
+  "assets/avatar_player.jpg",
+  "assets/avatar_girl.jpg",
+  "assets/avatar_uncle.jpg",
+  "assets/avatar_panda.jpg",
+]);
+
+function bytesToHex(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, "0");
+  return out;
+}
+
+function hexToBytes(hex) {
+  const arr = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < arr.length; i++) arr[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return arr;
+}
+
+function bytesToBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return bytesToHex(new Uint8Array(hash));
+}
+
+export async function hashPassword(password, saltHex) {
+  const salt = saltHex ? hexToBytes(saltHex) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PBKDF2_ITERS, hash: "SHA-256" },
+    key,
+    256
+  );
+  return {
+    saltHex: bytesToHex(salt),
+    hashHex: bytesToHex(new Uint8Array(bits)),
+  };
+}
+
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export function parseCookie(header, name) {
+  if (!header) return null;
+  const parts = header.split(";");
+  for (const p of parts) {
+    const idx = p.indexOf("=");
+    if (idx < 0) continue;
+    const k = p.slice(0, idx).trim();
+    if (k === name) return decodeURIComponent(p.slice(idx + 1).trim());
+  }
+  return null;
+}
+
+export function extractToken(request) {
+  const auth = request.headers.get("Authorization");
+  if (auth && auth.startsWith("Bearer ")) return auth.slice(7).trim();
+  const url = new URL(request.url);
+  const qTok = url.searchParams.get("token");
+  if (qTok) return qTok;
+  return parseCookie(request.headers.get("Cookie"), SESSION_COOKIE);
+}
+
+function sessionCookieHeader(token, request, clear = false) {
+  const isHttps = new URL(request.url).protocol === "https:";
+  const maxAge = clear ? 0 : Math.floor(SESSION_TTL_MS / 1000);
+  const val = clear ? "" : encodeURIComponent(token);
+  return `${SESSION_COOKIE}=${val}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps ? "; Secure" : ""}`;
+}
+
+export async function createSession(env, userId) {
+  const raw = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = await sha256Hex(raw);
+  const now = Date.now();
+  const expiresAt = now + SESSION_TTL_MS;
+  await env.DB.prepare(
+    "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)"
+  )
+    .bind(tokenHash, userId, expiresAt, now)
+    .run();
+  return raw;
+}
+
+export async function getSessionUser(env, request) {
+  const token = extractToken(request);
+  if (!token) return null;
+  const tokenHash = await sha256Hex(token);
+  const row = await env.DB.prepare(
+    `SELECT u.id, u.username, u.nickname, u.avatar, u.score, u.games, u.wins, u.best_fan, u.created_at, s.expires_at
+     FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ?`
+  )
+    .bind(tokenHash)
+    .first();
+  if (!row) return null;
+  if (row.expires_at < Date.now()) {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+    return null;
+  }
+  const { expires_at, ...user } = row;
+  return user;
+}
+
+function cleanUsername(u) {
+  return String(u || "").trim();
+}
+
+function publicUser(u) {
+  return {
+    id: u.id,
+    username: u.username,
+    nickname: u.nickname,
+    avatar: u.avatar,
+    score: u.score,
+    games: u.games,
+    wins: u.wins,
+    bestFan: u.best_fan,
+  };
+}
+
+export function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function handleRegister(request, env) {
+  const body = await readJson(request);
+  if (!body) return json({ error: "请求格式错误" }, 400);
+  const rawUser = cleanUsername(body.username);
+  const password = String(body.password || "");
+  if (rawUser.length < 2 || rawUser.length > 20 || !/^[\u4e00-\u9fa5a-zA-Z0-9_]+$/.test(rawUser)) {
+    return json({ error: "用户名需 2~20 位，支持中文、字母、数字或下划线" }, 400);
+  }
+  if (password.length < 6 || password.length > 64) {
+    return json({ error: "密码长度需 6~64 位" }, 400);
+  }
+  const usernameKey = rawUser.toLowerCase();
+  const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(usernameKey).first();
+  if (exists) return json({ error: "该用户名已被注册" }, 409);
+
+  const nickname = String(body.nickname || rawUser).trim().slice(0, 16) || rawUser;
+  const avatar = ALLOWED_AVATARS.has(body.avatar) ? body.avatar : "assets/avatar_player.jpg";
+  const { saltHex, hashHex } = await hashPassword(password);
+  const id = crypto.randomUUID();
+  const now = Date.now();
+
+  await env.DB.prepare(
+    `INSERT INTO users (id, username, nickname, avatar, password_hash, password_salt, score, games, wins, best_fan, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`
+  )
+    .bind(id, usernameKey, nickname, avatar, hashHex, saltHex, now)
+    .run();
+
+  const token = await createSession(env, id);
+  const user = { id, username: usernameKey, nickname, avatar, score: 0, games: 0, wins: 0, best_fan: 0 };
+  return json(
+    { user: publicUser(user) },
+    201,
+    { "Set-Cookie": sessionCookieHeader(token, request) }
+  );
+}
+
+export async function handleLogin(request, env) {
+  const body = await readJson(request);
+  if (!body) return json({ error: "请求格式错误" }, 400);
+  const usernameKey = cleanUsername(body.username).toLowerCase();
+  const password = String(body.password || "");
+  if (!usernameKey || !password) return json({ error: "请输入用户名和密码" }, 400);
+
+  const row = await env.DB.prepare("SELECT * FROM users WHERE username = ?").bind(usernameKey).first();
+  if (!row) return json({ error: "用户名或密码错误" }, 401);
+
+  const { hashHex } = await hashPassword(password, row.password_salt);
+  if (!timingSafeEqualHex(hashHex, row.password_hash)) {
+    return json({ error: "用户名或密码错误" }, 401);
+  }
+
+  const token = await createSession(env, row.id);
+  return json(
+    { user: publicUser(row) },
+    200,
+    { "Set-Cookie": sessionCookieHeader(token, request) }
+  );
+}
+
+export async function handleLogout(request, env) {
+  const token = extractToken(request);
+  if (token) {
+    const tokenHash = await sha256Hex(token);
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
+  }
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookieHeader("", request, true) });
+}
+
+export async function handleMe(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return json({ user: null }, 200);
+  const recent = await env.DB.prepare(
+    `SELECT m.id, m.mode, m.room_code, m.round_no, m.players_json, m.created_at,
+            mp.delta, mp.won, mp.fan, mp.fan_name, mp.grade
+     FROM match_players mp
+     JOIN matches m ON m.id = mp.match_id
+     WHERE mp.user_id = ?
+     ORDER BY m.created_at DESC
+     LIMIT 15`
+  )
+    .bind(user.id)
+    .all();
+  return json({
+    user: publicUser(user),
+    recent: (recent.results || []).map((r) => ({
+      id: r.id,
+      mode: r.mode,
+      roomCode: r.room_code,
+      roundNo: r.round_no,
+      delta: r.delta,
+      won: !!r.won,
+      fan: r.fan,
+      fanName: r.fan_name,
+      grade: r.grade,
+      createdAt: r.created_at,
+    })),
+  });
+}
+
+export async function handleUpdateProfile(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return json({ error: "请先登录" }, 401);
+  const body = await readJson(request);
+  if (!body) return json({ error: "请求格式错误" }, 400);
+  const nickname = String(body.nickname ?? user.nickname).trim().slice(0, 16) || user.nickname;
+  const avatar = ALLOWED_AVATARS.has(body.avatar) ? body.avatar : user.avatar;
+  await env.DB.prepare("UPDATE users SET nickname = ?, avatar = ? WHERE id = ?")
+    .bind(nickname, avatar, user.id)
+    .run();
+  return json({ user: publicUser({ ...user, nickname, avatar }) });
+}
+
+export async function handleLeaderboard(env) {
+  const rows = await env.DB.prepare(
+    `SELECT nickname, avatar, score, games, wins, best_fan
+     FROM users
+     ORDER BY score DESC, wins DESC, games ASC
+     LIMIT 20`
+  ).all();
+  return json({
+    list: (rows.results || []).map((r) => ({
+      nickname: r.nickname,
+      avatar: r.avatar,
+      score: r.score,
+      games: r.games,
+      wins: r.wins,
+      bestFan: r.best_fan,
+    })),
+  });
+}
+
+export async function handleRecordSolo(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return json({ error: "请先登录" }, 401);
+  const body = await readJson(request);
+  if (!body) return json({ error: "请求格式错误" }, 400);
+
+  const delta = Math.max(-200, Math.min(600, Math.trunc(Number(body.delta) || 0)));
+  const won = body.won ? 1 : 0;
+  const fan = Math.max(0, Math.min(6, Math.trunc(Number(body.fan) || 0)));
+  const fanName = String(body.fanName || "").slice(0, 40);
+  const grade = body.grade && ["S", "A", "B", "C"].includes(body.grade) ? body.grade : null;
+  const roundNo = Math.max(1, Math.trunc(Number(body.roundNo) || 1));
+  const playersSummary = Array.isArray(body.players) ? body.players.slice(0, 4) : [];
+
+  const matchId = crypto.randomUUID();
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO matches (id, mode, room_code, round_no, players_json, created_at) VALUES (?, 'solo', NULL, ?, ?, ?)"
+    ).bind(matchId, roundNo, JSON.stringify(playersSummary), now),
+    env.DB.prepare(
+      "INSERT INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(matchId, user.id, delta, won, fan, fanName, grade),
+    env.DB.prepare(
+      `UPDATE users
+       SET score = score + ?, games = games + 1, wins = wins + ?, best_fan = MAX(best_fan, ?)
+       WHERE id = ?`
+    ).bind(delta, won, won ? fan : 0, user.id),
+  ]);
+  const updated = await env.DB.prepare(
+    "SELECT id, username, nickname, avatar, score, games, wins, best_fan FROM users WHERE id = ?"
+  )
+    .bind(user.id)
+    .first();
+  return json({ ok: true, user: publicUser(updated) });
+}

@@ -1,0 +1,312 @@
+/* 后端全链路测试：真实 SQLite 验证 D1 Schema + 认证系统 + Durable Object 权威麻将房（防作弊 + AI 补位 + 零和结算） */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { register } from "node:module";
+import {
+  handleRegister,
+  handleLogin,
+  handleLogout,
+  handleMe,
+  handleLeaderboard,
+  handleRecordSolo,
+} from "../src/auth.js";
+
+// Shim `cloudflare:workers` so src/room.js runs directly in Node tests
+const shimCode = `
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier === "cloudflare:workers") {
+    return { shortCircuit: true, url: "data:text/javascript,export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }" };
+  }
+  return nextResolve(specifier, context);
+}
+`;
+register(`data:text/javascript,${encodeURIComponent(shimCode)}`);
+
+// Shim global Response for Cloudflare's `status: 101` WebSocket upgrade
+const OrigResponse = globalThis.Response;
+globalThis.Response = class extends OrigResponse {
+  constructor(body, init) {
+    if (init && init.status === 101) {
+      super(null, { status: 200 });
+      Object.defineProperty(this, "status", { value: 101 });
+      this.webSocket = init.webSocket;
+      return;
+    }
+    super(body, init);
+  }
+};
+
+// Shim global WebSocketPair & WebSocketRequestResponsePair
+globalThis.WebSocketRequestResponsePair = class {
+  constructor(req, res) { this.req = req; this.res = res; }
+};
+globalThis.WebSocketPair = class {
+  constructor() {
+    const make = (peer) => ({
+      _att: null,
+      _msgs: [],
+      _closed: false,
+      send(d) { if (!this._closed) peer._msgs.push(d); },
+      close() { this._closed = true; },
+      serializeAttachment(v) { this._att = structuredClone(v); },
+      deserializeAttachment() { return this._att; },
+    });
+    const a = make(null);
+    const b = make(a);
+    // circular reference to push into peer's inbox
+    a.send = (d) => { if (!a._closed) b._msgs.push(d); };
+    this[0] = a; // client
+    this[1] = b; // server
+    this[Symbol.iterator] = function* () { yield a; yield b; };
+  }
+};
+
+// Real SQLite-backed D1 mock
+function createMockD1() {
+  const db = new DatabaseSync(":memory:");
+  const schema = fs.readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8");
+  db.exec(schema);
+
+  function wrapStmt(sql, params = []) {
+    return {
+      bind(...args) { return wrapStmt(sql, args); },
+      async first() {
+        const stmt = db.prepare(sql);
+        const row = stmt.get(...params);
+        return row ?? null;
+      },
+      async all() {
+        const stmt = db.prepare(sql);
+        return { results: stmt.all(...params) };
+      },
+      async run() {
+        const stmt = db.prepare(sql);
+        const info = stmt.run(...params);
+        return { success: true, meta: { changes: info.changes } };
+      },
+    };
+  }
+  return {
+    prepare(sql) { return wrapStmt(sql); },
+    async batch(stmts) {
+      db.exec("BEGIN");
+      try {
+        const out = [];
+        for (const s of stmts) out.push(await s.run());
+        db.exec("COMMIT");
+        return out;
+      } catch (e) {
+        db.exec("ROLLBACK");
+        throw e;
+      }
+    },
+  };
+}
+
+function makeReq(path, method = "GET", body = null, cookie = "") {
+  const headers = { "Content-Type": "application/json" };
+  if (cookie) headers.Cookie = cookie;
+  return new Request(`https://mahjong.example.com${path}`, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+function extractCookie(res) {
+  const sc = res.headers.get("Set-Cookie");
+  if (!sc) return "";
+  return sc.split(";")[0];
+}
+
+// ===== 1. Auth & D1 tests =====
+const env = { DB: createMockD1() };
+
+const r1 = await handleRegister(
+  makeReq("/api/auth/register", "POST", { username: "alice", password: "password123", nickname: "阿丽" }),
+  env
+);
+assert.equal(r1.status, 201);
+const cookieA = extractCookie(r1);
+const d1 = await r1.json();
+assert.equal(d1.user.nickname, "阿丽");
+assert.equal(d1.user.score, 0);
+
+// Duplicate username rejected
+const rDup = await handleRegister(
+  makeReq("/api/auth/register", "POST", { username: "ALICE", password: "password123" }),
+  env
+);
+assert.equal(rDup.status, 409);
+
+// Wrong password rejected
+const rBad = await handleLogin(
+  makeReq("/api/auth/login", "POST", { username: "alice", password: "wrongpassword" }),
+  env
+);
+assert.equal(rBad.status, 401);
+
+// Valid login works
+const rLog = await handleLogin(
+  makeReq("/api/auth/login", "POST", { username: "alice", password: "password123" }),
+  env
+);
+assert.equal(rLog.status, 200);
+
+// Register Bob
+const r2 = await handleRegister(
+  makeReq("/api/auth/register", "POST", { username: "bob", password: "password456", nickname: "老张" }),
+  env
+);
+assert.equal(r2.status, 201);
+const cookieB = extractCookie(r2);
+const d2 = await r2.json();
+
+// Solo match record updates Alice's cloud stats
+const rSolo = await handleRecordSolo(
+  makeReq("/api/solo/record", "POST", { delta: 12, won: true, fan: 2, fanName: "清一色", grade: "S", roundNo: 1 }, cookieA),
+  env
+);
+assert.equal(rSolo.status, 200);
+const dSolo = await rSolo.json();
+assert.equal(dSolo.user.score, 12);
+assert.equal(dSolo.user.games, 1);
+assert.equal(dSolo.user.wins, 1);
+assert.equal(dSolo.user.bestFan, 2);
+
+const meA = await (await handleMe(makeReq("/api/auth/me", "GET", null, cookieA), env)).json();
+assert.equal(meA.recent.length, 1);
+assert.equal(meA.recent[0].grade, "S");
+
+const lb = await (await handleLeaderboard(env)).json();
+assert.equal(lb.list[0].nickname, "阿丽");
+assert.equal(lb.list[0].score, 12);
+
+// Logout clears session
+await handleLogout(makeReq("/api/auth/logout", "POST", null, cookieA), env);
+const meAfter = await (await handleMe(makeReq("/api/auth/me", "GET", null, cookieA), env)).json();
+assert.equal(meAfter.user, null);
+
+console.log("✅ Auth + D1 SQLite schema + leaderboard + solo record tests passed!");
+
+// ===== 2. Durable Object MahjongRoom authoritative simulation =====
+const { MahjongRoom } = await import("../src/room.js");
+
+function createMockDOState() {
+  const db = new DatabaseSync(":memory:");
+  const sockets = [];
+  let alarm = null;
+  return {
+    blockConcurrencyWhile(fn) { return fn(); },
+    acceptWebSocket(ws) { sockets.push(ws); },
+    getWebSockets() { return sockets.filter((s) => !s._closed); },
+    setWebSocketAutoResponse() {},
+    storage: {
+      sql: {
+        exec(sql, ...params) {
+          if (/^\s*SELECT/i.test(sql)) {
+            return { toArray: () => db.prepare(sql).all(...params) };
+          }
+          db.prepare(sql).run(...params);
+          return { toArray: () => [] };
+        },
+      },
+      async setAlarm(t) { alarm = t; },
+      async deleteAlarm() { alarm = null; },
+      getAlarm() { return alarm; },
+    },
+  };
+}
+
+const doState = createMockDOState();
+const room = new MahjongRoom(doState, env);
+
+async function joinPlayer(user) {
+  const req = new Request("https://room.internal/ws?code=8848", {
+    headers: {
+      Upgrade: "websocket",
+      "x-user-id": user.id,
+      "x-user-nick": encodeURIComponent(user.nickname),
+      "x-user-avatar": user.avatar,
+    },
+  });
+  await room.fetch(req);
+  const ws = doState.getWebSockets().at(-1);
+  return ws;
+}
+
+const wsA = await joinPlayer(d1.user);
+const wsB = await joinPlayer(d2.user);
+assert.equal(room.room.players.filter((p) => !p.isAI).length, 2);
+assert.equal(room.room.players.filter((p) => p.isAI).length, 2);
+
+// Host Alice starts the game
+await room.webSocketMessage(wsA, JSON.stringify({ type: "start" }));
+assert.equal(room.room.phase, "swap");
+
+// Anti-cheat privacy check: Alice CANNOT see Bob's / AI's hands
+const viewA = room.buildViewFor(d1.user.id);
+const viewB = room.buildViewFor(d2.user.id);
+assert.equal(viewA.players[0].hand.length, 14);
+assert.deepEqual(viewA.players[1].hand, []);
+assert.equal(viewA.players[1].handCount, 13);
+assert.deepEqual(viewA.players[2].hand, []);
+assert.deepEqual(viewA.players[3].hand, []);
+assert.equal(viewB.players[1].hand.length, 13);
+assert.deepEqual(viewB.players[0].hand, []);
+
+// Drive entire round to completion using valid human moves + AI alarms!
+function pickSameSuit3(hand) {
+  for (let s = 0; s < 3; s++) {
+    const arr = hand.filter((t) => ((t / 9) | 0) === s);
+    if (arr.length >= 3) return arr.slice(0, 3);
+  }
+  throw new Error("no 3 tiles of same suit");
+}
+
+let steps = 0;
+while (room.room.phase !== "end" && steps < 400) {
+  steps++;
+  const va = room.buildViewFor(d1.user.id);
+  const vb = room.buildViewFor(d2.user.id);
+  if (room.room.phase === "swap") {
+    if (va.pending) await room.webSocketMessage(wsA, JSON.stringify({ type: "swap", tiles: pickSameSuit3(va.players[0].hand) }));
+    if (vb.pending) await room.webSocketMessage(wsB, JSON.stringify({ type: "swap", tiles: pickSameSuit3(vb.players[1].hand) }));
+  } else if (room.room.phase === "dingque") {
+    if (va.pending) await room.webSocketMessage(wsA, JSON.stringify({ type: "dingque", suit: 0 }));
+    if (vb.pending) await room.webSocketMessage(wsB, JSON.stringify({ type: "dingque", suit: 1 }));
+  } else if (room.room.phase === "play") {
+    let acted = false;
+    for (const [ws, v] of [[wsA, va], [wsB, vb]]) {
+      if (!v.pending) continue;
+      if (v.pending.kind === "self") {
+        const d = v.pending.data;
+        const action = d.canZimo ? { type: "zimo" } : { type: "discard", tile: d.discardable[0] };
+        await room.webSocketMessage(ws, JSON.stringify({ type: "self", action }));
+        acted = true;
+      } else if (v.pending.kind === "respond") {
+        const o = v.pending.data.opts;
+        await room.webSocketMessage(ws, JSON.stringify({ type: "respond", action: o.hu ? "hu" : "pass" }));
+        acted = true;
+      }
+    }
+    if (!acted) {
+      await room.alarm();
+    }
+  }
+}
+
+assert.equal(room.room.phase, "end", "Round should finish cleanly");
+const sumDelta = room.room.players.reduce((s, p) => s + p.delta, 0);
+assert.equal(sumDelta, 0, `Online room scores must be zero-sum, got ${sumDelta}`);
+
+// Verify D1 recorded the online room match for BOTH Alice and Bob!
+const aliceAfter = await env.DB.prepare("SELECT score, games FROM users WHERE id = ?").bind(d1.user.id).first();
+const bobAfter = await env.DB.prepare("SELECT score, games FROM users WHERE id = ?").bind(d2.user.id).first();
+assert.equal(aliceAfter.games, 2); // 1 solo + 1 room
+assert.equal(bobAfter.games, 1);   // 1 room
+assert.equal(aliceAfter.score, 12 + room.room.players[0].delta);
+assert.equal(bobAfter.score, room.room.players[1].delta);
+
+console.log(`✅ Online Durable Object room full game finished in ${steps} steps! Zero-sum=0, anti-cheat verified, D1 persisted (Alice=${aliceAfter.score}, Bob=${bobAfter.score})!`);

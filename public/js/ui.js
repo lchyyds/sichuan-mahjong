@@ -595,7 +595,8 @@
     }
 
     // ===== 结算 =====
-    showSettlement(summary, roundNo) {
+    showSettlement(summary, roundNo, opts) {
+      opts = opts || {};
       return new Promise((resolve) => {
         const me = summary[0];
         const g = this.game;
@@ -616,12 +617,16 @@
         this.$hintBody.innerHTML = `<div class="sec"><div class="sec-t">第 ${roundNo} 局复盘</div><ul>${summary.map(({ p, delta }) => `<li><b>${p.name}</b>：${p.won ? `${p.won.type === 'zimo' ? '自摸' : '胡牌'}（${p.won.fan.name} ${p.won.fan.fan}番）` : (p.endInfo || '未胡')}，本局 <b class="${delta > 0 ? 'green' : delta < 0 ? 'red' : ''}">${delta > 0 ? '+' : ''}${delta}</b>（总分 ${p.score}）</li>`).join('')}</ul></div>`;
         const m = $('#modal');
         const rvHTML = MJ.Advisor.swapSummaryHTML(g && g.reviews);
+        const lobbyLabel = opts.lobbyLabel || '返回大厅';
+        const nextLabel = opts.nextLabel || '继续下一局';
+        const hideNext = !!opts.hideNext;
         m.innerHTML = `<div class="settle"><div class="stitle ${me.delta >= 0 ? 'win' : 'lose'}">${me.delta > 0 ? '大吉大利 · 赢了！' : me.delta < 0 ? '再接再厉' : '平局'}</div>
-          <div class="ssub">第 ${roundNo} 局结算</div>${rvHTML}${rows}
-          <div class="sbtns"><button class="pill ghost" id="sLobby">返回大厅</button><button class="pill" id="sNext">继续下一局</button></div></div>`;
+          <div class="ssub">第 ${roundNo} 局结算${opts.subNote ? ' · ' + opts.subNote : ''}</div>${rvHTML}${rows}
+          <div class="sbtns"><button class="pill ghost" id="sLobby">${lobbyLabel}</button>${hideNext ? '' : `<button class="pill" id="sNext">${nextLabel}</button>`}</div></div>`;
         m.classList.add('show');
         MJ.Audio.jingle(me.delta >= 0);
-        $('#sNext').onclick = () => { MJ.Audio.button(); this.reveal = false; m.classList.remove('show'); resolve('next'); };
+        const sn = $('#sNext');
+        if (sn) sn.onclick = () => { MJ.Audio.button(); this.reveal = false; m.classList.remove('show'); resolve('next'); };
         $('#sLobby').onclick = () => { MJ.Audio.button(); this.reveal = false; m.classList.remove('show'); resolve('lobby'); };
       });
     }

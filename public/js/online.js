@@ -1,0 +1,414 @@
+/* 联网模块：账号登录/注册、云端战绩、排行榜、Durable Objects 好友房客户端 */
+(function () {
+  const MJ = window.MJ;
+  const suit = (t) => (t / 9) | 0;
+
+  // ===== API 客户端 =====
+  const Auth = (MJ.Auth = {
+    user: null,
+    recent: [],
+    onlineAvailable: false,
+  });
+
+  async function api(path, opts) {
+    const res = await fetch(path, Object.assign({
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+    }, opts || {}));
+    let data = {};
+    try { data = await res.json(); } catch {}
+    if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
+    return data;
+  }
+  Auth.api = api;
+
+  Auth.check = async function () {
+    if (location.protocol === "file:") { Auth.onlineAvailable = false; return null; }
+    try {
+      const h = await fetch("/api/health", { cache: "no-store" });
+      if (!h.ok) { Auth.onlineAvailable = false; return null; }
+      const d = await h.json();
+      if (!d || !d.ok) { Auth.onlineAvailable = false; return null; }
+      Auth.onlineAvailable = true;
+      const me = await api("/api/auth/me", { method: "GET" });
+      Auth.user = me.user || null;
+      Auth.recent = me.recent || [];
+      return Auth.user;
+    } catch {
+      Auth.onlineAvailable = false;
+      return null;
+    }
+  };
+
+  Auth.register = async function (payload) {
+    const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify(payload) });
+    Auth.user = d.user;
+    Auth.recent = [];
+    return d.user;
+  };
+
+  Auth.login = async function (payload) {
+    const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify(payload) });
+    Auth.user = d.user;
+    await Auth.refreshMe();
+    return d.user;
+  };
+
+  Auth.refreshMe = async function () {
+    if (!Auth.onlineAvailable) return null;
+    try {
+      const d = await api("/api/auth/me", { method: "GET" });
+      Auth.user = d.user || null;
+      Auth.recent = d.recent || [];
+      return Auth.user;
+    } catch { return Auth.user; }
+  };
+
+  Auth.logout = async function () {
+    try { await api("/api/auth/logout", { method: "POST" }); } catch {}
+    Auth.user = null;
+    Auth.recent = [];
+  };
+
+  Auth.updateProfile = async function (payload) {
+    const d = await api("/api/profile", { method: "POST", body: JSON.stringify(payload) });
+    Auth.user = d.user;
+    return d.user;
+  };
+
+  Auth.leaderboard = async function () {
+    const d = await api("/api/leaderboard", { method: "GET" });
+    return d.list || [];
+  };
+
+  Auth.createRoom = async function () {
+    const d = await api("/api/rooms", { method: "POST" });
+    return d.code;
+  };
+
+  Auth.recordSolo = async function (summary, roundNo, reviews) {
+    if (!Auth.onlineAvailable || !Auth.user || !summary || !summary[0]) return null;
+    const me = summary[0];
+    let grade = null;
+    if (reviews && reviews.length) {
+      const n = reviews.length;
+      const cnt = { best: 0, good: 0, meh: 0, bad: 0 };
+      reviews.forEach((r) => cnt[r.cls]++);
+      const acc = Math.round(((cnt.best + cnt.good * 0.85 + cnt.meh * 0.45) / n) * 100);
+      grade = "S";
+      if (acc < 60 || cnt.bad >= 3) grade = "C";
+      else if (acc < 78 || cnt.bad >= 2) grade = "B";
+      else if (acc < 90 || cnt.bad >= 1) grade = "A";
+    }
+    try {
+      const d = await api("/api/solo/record", {
+        method: "POST",
+        body: JSON.stringify({
+          delta: me.delta,
+          won: !!me.p.won,
+          fan: me.p.won ? me.p.won.fan.fan : 0,
+          fanName: me.p.won ? me.p.won.fan.name : (me.p.endInfo || ""),
+          grade,
+          roundNo,
+          players: summary.map((s) => ({
+            name: s.p.name,
+            delta: s.delta,
+            won: !!s.p.won,
+            fan: s.p.won ? s.p.won.fan.fan : 0,
+          })),
+        }),
+      });
+      if (d.user) Auth.user = d.user;
+      return d.user;
+    } catch (e) {
+      console.warn("recordSolo failed", e);
+      return null;
+    }
+  };
+
+  // ===== 联机好友房 Game 适配器（复用 MJ.UI / MJ.Advisor / MJ.Audio） =====
+  MJ.OnlineGame = class OnlineGame {
+    constructor(code, ui, callbacks) {
+      this.code = code;
+      this.ui = ui;
+      this.cb = callbacks || {};
+      this.isOnline = true;
+      this.ws = null;
+      this.closed = false;
+      this.retries = 0;
+      this.state = null;
+      this.mySrvSeat = 0;
+      this.players = [0, 1, 2, 3].map((s) => ({
+        seat: s, isHuman: s === 0, level: 3, score: 0, name: "等待中",
+        avatar: "assets/avatar_player.jpg", pitch: 1, emoji: "😎",
+        hand: [], melds: [], river: [], history: [], que: -1, won: null,
+        drawn: null, passHu: false, delta: 0, newTiles: [], draws: 0, endInfo: null,
+      }));
+      this.cfg = { hint: true, swap3: true, zimoJiaDi: true, cap: 4, timeLimit: 35, speed: "normal" };
+      this.wall = [];
+      this.publicExtra = new Array(27).fill(0);
+      this.phase = "lobby";
+      this.turn = 0;
+      this.dealer = 0;
+      this.roundNo = 0;
+      this.auto = false;
+      this.lastDiscard = null;
+      this.pending = null;
+      this.pid = 0;
+      this.timeLeft = 0;
+      this.reviews = [];
+      this.lastSeq = -1;
+      this.lastPhase = "";
+      this.lastRoundEndShown = 0;
+      this.lastPendingKey = "";
+      this.timerIv = null;
+      this.pingIv = null;
+      this.lastLogHead = "";
+      this.connect();
+    }
+
+    toScreen(srv) { return (srv - this.mySrvSeat + 4) % 4; }
+    toServer(scr) { return (scr + this.mySrvSeat) % 4; }
+
+    connect() {
+      if (this.closed) return;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const url = `${proto}//${location.host}/ws/room/${this.code}`;
+      const ws = new WebSocket(url);
+      this.ws = ws;
+      ws.onopen = () => {
+        this.retries = 0;
+        clearInterval(this.pingIv);
+        this.pingIv = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) ws.send("ping");
+        }, 20000);
+      };
+      ws.onmessage = (ev) => {
+        if (ev.data === "pong") return;
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        if (msg.type === "state") this.applyState(msg.state);
+        else if (msg.type === "event") this.handleEvent(msg.event);
+      };
+      ws.onerror = () => {};
+      ws.onclose = (ev) => {
+        clearInterval(this.pingIv);
+        if (this.closed) return;
+        if (ev.code === 1000 && ev.reason === "left") return;
+        if (this.retries < 5) {
+          const delay = Math.min(8000, 1000 * Math.pow(1.6, this.retries++));
+          if (this.cb.onStatus) this.cb.onStatus("连接断开，正在自动重连…");
+          setTimeout(() => this.connect(), delay);
+        } else if (this.cb.onError) {
+          this.cb.onError("无法连接房间，请检查房号或登录后重试");
+        }
+      };
+    }
+
+    send(obj) {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify(obj));
+      }
+    }
+
+    abort() {
+      this.closed = true;
+      clearInterval(this.timerIv);
+      clearInterval(this.pingIv);
+      if (this.ws) { try { this.ws.close(1000, "left"); } catch {} }
+    }
+
+    leave() {
+      this.send({ type: "leave" });
+      this.abort();
+    }
+
+    setSeatLevel(srvSeat, level) { this.send({ type: "setSeat", seat: srvSeat, level }); }
+    setCfg(cfg) { this.send({ type: "setCfg", cfg }); }
+    startGame() { this.send({ type: "start" }); }
+    chat(text) { this.send({ type: "chat", text }); }
+    setAuto(on) { this.auto = !!on; this.send({ type: "auto", on: !!on }); }
+
+    selfCtx() {
+      return { zimo: true, gangHua: !!(this.state && this.state.afterKong), haidi: this.wall.length === 0 };
+    }
+    ronCtx(data) {
+      return {
+        zimo: false,
+        gangPao: !!(data && data.afterKong),
+        haidi: this.wall.length === 0,
+        qiangGang: !!(data && data.qiangGang),
+      };
+    }
+
+    handleEvent(ev) {
+      if (!ev) return;
+      if (ev.kind === "dice") MJ.Audio.dice();
+      else if (ev.kind === "draw" && this.toScreen(ev.seat) === 0) MJ.Audio.draw();
+      else if (ev.kind === "discard") {
+        const scr = this.toScreen(ev.seat);
+        MJ.Audio.tile();
+        MJ.Audio.speak(MJ.speakName(ev.tile), ev.pitch || 1, true);
+        this.ui.discardPreview(scr, ev.tile);
+      } else if (ev.kind === "fx") {
+        const scr = this.toScreen(ev.seat);
+        this.ui.fx(ev.text, scr, ev.fxKind || "peng");
+        if (ev.fxKind === "hu") MJ.Audio.hu();
+        else if (ev.fxKind === "gang") MJ.Audio.gang(!!ev.rain);
+        else MJ.Audio.peng();
+        if (ev.speak) MJ.Audio.speak(ev.speak, ev.pitch || 1, true);
+      } else if (ev.kind === "pay" && Array.isArray(ev.net)) {
+        ev.net.forEach((v, srv) => { if (v) this.ui.floatScore(this.toScreen(srv), v); });
+        MJ.Audio.coins();
+      } else if (ev.kind === "banner") {
+        this.ui.banner(ev.text, 1500);
+      } else if (ev.kind === "chat") {
+        const scr = this.toScreen(ev.seat);
+        this.ui.say(scr, ev.text);
+        if (scr === 0) MJ.Audio.speak(ev.text, 1.0, true);
+      }
+    }
+
+    applyState(st) {
+      this.state = st;
+      this.mySrvSeat = st.mySeat >= 0 ? st.mySeat : 0;
+      this.cfg = Object.assign({}, this.cfg, st.cfg, { hint: this.cb.getHint ? this.cb.getHint() : true });
+      this.phase = st.phase;
+      this.roundNo = st.roundNo;
+      this.dealer = this.toScreen(st.dealer);
+      this.turn = this.toScreen(st.turn);
+      this.wall = { length: st.wallCount };
+      this.publicExtra = st.publicExtra || new Array(27).fill(0);
+      this.lastDiscard = st.lastDiscard ? { seat: this.toScreen(st.lastDiscard.seat), tile: st.lastDiscard.tile } : null;
+
+      // Sync rotated players array
+      const nextPlayers = new Array(4);
+      for (const sp of st.players) {
+        const scr = this.toScreen(sp.seat);
+        const hand = scr === 0 || st.phase === "end" ? sp.hand.slice() : new Array(sp.handCount).fill(0);
+        const melds = sp.melds.map((m) => ({
+          type: m.type,
+          sub: m.sub,
+          from: m.from !== undefined ? this.toScreen(m.from) : undefined,
+          tile: m.tile >= 0 ? m.tile : 0,
+        }));
+        nextPlayers[scr] = {
+          seat: scr,
+          srvSeat: sp.seat,
+          userId: sp.userId,
+          isAI: sp.isAI,
+          isHuman: scr === 0,
+          level: sp.level,
+          score: sp.score,
+          auto: sp.auto,
+          online: sp.online,
+          name: sp.name + (!sp.isAI && !sp.online ? "(离线)" : ""),
+          avatar: sp.avatar,
+          pitch: sp.pitch || 1,
+          emoji: sp.isAI ? "🤖" : "😎",
+          hand,
+          melds,
+          river: sp.river.slice(),
+          history: sp.history.slice(),
+          que: sp.que,
+          won: sp.won ? Object.assign({}, sp.won, { from: sp.won.from !== undefined ? this.toScreen(sp.won.from) : undefined }) : null,
+          drawn: scr === 0 ? sp.drawn : (sp.hasDrawn ? 0 : null),
+          passHu: sp.passHu,
+          delta: sp.delta,
+          newTiles: sp.newTiles || [],
+          draws: sp.draws || 0,
+          endInfo: sp.endInfo,
+        };
+      }
+      this.players = nextPlayers;
+      this.auto = !!this.players[0].auto;
+
+      // Sync logs
+      if (st.logs && st.logs.length && st.logs[0] !== this.lastLogHead) {
+        this.lastLogHead = st.logs[0];
+        this.ui.$hintLog.innerHTML = st.logs.map((x) => `<div>${x}</div>`).join("");
+      }
+
+      // Countdown timer
+      clearInterval(this.timerIv);
+      if (st.deadline && (st.phase === "play" || st.phase === "swap" || st.phase === "dingque")) {
+        const tick = () => {
+          const left = Math.max(0, Math.ceil((st.deadline - Date.now()) / 1000));
+          this.timeLeft = left;
+          this.ui.renderCompass();
+        };
+        tick();
+        this.timerIv = setInterval(tick, 1000);
+      } else {
+        this.timeLeft = 0;
+      }
+
+      // Lobby state notification
+      if (st.phase === "lobby") {
+        this.lastPhase = "lobby";
+        this.pending = null;
+        if (this.cb.onLobby) this.cb.onLobby(st);
+        return;
+      }
+
+      // Entering active game from lobby, reconnect, or next round
+      const activePhase = st.phase === "swap" || st.phase === "dingque" || st.phase === "play";
+      if (this.cb.onPlayStart && activePhase && this.lastPhase !== "swap" && this.lastPhase !== "dingque" && this.lastPhase !== "play") {
+        this.reviews = [];
+        this.ui.reveal = false;
+        this.cb.onPlayStart(st);
+      }
+      this.lastPhase = st.phase;
+
+      // Phase banners
+      if (st.phase === "swap") this.ui.banner("换三张：选择同一花色的 3 张牌（等待所有牌友）");
+      else if (st.phase === "dingque") this.ui.banner("定缺：选择一门必须打光的花色");
+
+      // Sync pending prompt
+      if (st.pending) {
+        const p = st.pending;
+        const mappedData = Object.assign({}, p.data);
+        if (mappedData.from !== undefined) mappedData.from = this.toScreen(mappedData.from);
+        const key = `${st.roundNo}:${p.kind}:${st.turn}:${JSON.stringify(p.data)}`;
+        if (key !== this.lastPendingKey) {
+          this.lastPendingKey = key;
+          this.pending = { kind: p.kind, data: mappedData, id: ++this.pid };
+          this.ui.onPending(this.pending);
+        }
+      } else {
+        if (this.pending) {
+          this.pending = null;
+          this.lastPendingKey = "";
+          this.ui.onPendingDone();
+        }
+      }
+
+      // Render table (reveal hands only when round ended)
+      this.ui.render(st.phase === "end");
+
+      // Settlement modal on round end
+      if (st.phase === "end" && st.summary && this.lastRoundEndShown !== st.roundNo) {
+        this.lastRoundEndShown = st.roundNo;
+        const summary = [0, 1, 2, 3].map((scr) => {
+          const p = this.players[scr];
+          const sItem = st.summary.find((x) => x.seat === p.srvSeat) || { lines: [], delta: p.delta };
+          return { p, lines: sItem.lines, delta: sItem.delta };
+        });
+        Auth.refreshMe().then(() => { if (this.cb.onAuthUpdate) this.cb.onAuthUpdate(); });
+        if (this.cb.onRoundEnd) this.cb.onRoundEnd(summary, st);
+      }
+    }
+
+    humanAct(action) {
+      const p = this.pending;
+      if (!p || action == null) return;
+      this.pending = null;
+      this.lastPendingKey = "";
+      this.ui.onPendingDone();
+      if (p.kind === "swap3") this.send({ type: "swap", tiles: action });
+      else if (p.kind === "dingque") this.send({ type: "dingque", suit: action });
+      else if (p.kind === "self") this.send({ type: "self", action });
+      else if (p.kind === "respond") this.send({ type: "respond", action: action.type });
+    }
+  };
+})();

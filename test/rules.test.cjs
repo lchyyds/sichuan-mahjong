@@ -1,15 +1,15 @@
 global.window = global;
 global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-require('../js/tiles.js');
-require('../js/rules.js');
-require('../js/sim.js');
-require('../js/ai.js');
-require('../js/advisor.js');
+require('../public/js/tiles.js');
+require('../public/js/rules.js');
+require('../public/js/sim.js');
+require('../public/js/ai.js');
+require('../public/js/advisor.js');
 window.MJ.Audio = {
   init() {}, tile() {}, draw() {}, select() {}, button() {}, tick() {}, whoosh() {},
   peng() {}, gang() {}, gong() {}, hu() {}, coins() {}, jingle() {}, dice() {}, speak() {}, setMusic() {}
 };
-require('../js/game.js');
+require('../public/js/game.js');
 
 const MJ = window.MJ;
 const assert = require('assert');
