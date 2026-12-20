@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>四川麻将 · 血战到底</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stageWrap">
+    <div id="stage">
+      <div id="table"><div class="emblem">血战到底</div></div>
+      <div id="compass"></div>
+      <div id="seats"></div>
+      <div id="avatars"></div>
+      <div id="actions"></div>
+      <div id="tenpaiPop"></div>
+      <div id="banner"></div>
+      <div id="fx"></div>
+      <div id="topbar">
+        <button data-top="lobby" title="返回大厅">🏠</button>
+        <button data-top="chat" title="川味快捷短语">💬</button>
+        <button data-top="hint" class="on" title="AI 提示器">💡 提示</button>
+        <button data-top="auto" title="托管（雀神AI代打）">🤖 托管</button>
+        <button data-top="sfx" class="on" title="音效/语音">🔊</button>
+        <button data-top="music" class="on" title="背景音乐">🎵</button>
+        <button data-top="rules" title="规则与番型">📖</button>
+      </div>
+      <div id="chatPop"></div>
+      <div id="modal"></div>
+    </div>
+  </div>
+  <aside id="hint">
+    <div class="hhead">
+      <span>💡 AI 提示器</span>
+      <div class="bmode" title="切换手牌底部角标">
+        <button data-bm="win" class="on">胡率</button>
+        <button data-bm="uke">进张</button>
+        <button data-bm="danger">风险</button>
+      </div>
+      <button id="hintClose">✕</button>
+    </div>
+    <div id="hintBody"><div class="sec"><p>轮到你操作时，这里会显示：</p><ul><li>每种打法的<b>胡牌率</b>（蒙特卡洛模拟）</li><li>为什么推荐这张牌</li><li>胡率是怎么算出来的</li><li>怎么打优势更大、哪些牌危险</li></ul></div></div>
+    <div class="hlog-t">📜 战报</div>
+    <div id="hintLog"></div>
+  </aside>
+</div>
+
+<div id="lobby" class="show">
+  <div class="lb-bg"></div>
+  <div class="lb-card">
+    <div class="logo"><span>四川麻将</span><em>血战到底</em></div>
+    <div class="lb-sec">
+      <div class="lb-t">选择对手强度</div>
+      <div class="presets">
+        <button data-preset="0">新手局</button>
+        <button data-preset="1">普通局</button>
+        <button data-preset="2">高手局</button>
+        <button data-preset="3" class="hot">雀神局</button>
+        <button data-preset="mix">混合局</button>
+      </div>
+      <div class="opps">
+        <div class="opp"><img src="assets/avatar_girl.jpg" onerror="this.remove()"><span>川妹子</span><select id="lv1"></select></div>
+        <div class="opp"><img src="assets/avatar_uncle.jpg" onerror="this.remove()"><span>茶馆老王</span><select id="lv2"></select></div>
+        <div class="opp"><img src="assets/avatar_panda.jpg" onerror="this.remove()"><span>熊猫团团</span><select id="lv3"></select></div>
+      </div>
+      <div id="lvDesc" class="lvdesc"></div>
+    </div>
+    <div class="lb-sec grid">
+      <label><input type="checkbox" id="optHint" checked> AI 提示器</label>
+      <label><input type="checkbox" id="optSwap" checked> 换三张</label>
+      <label><input type="checkbox" id="optJiadi" checked> 自摸加底</label>
+      <label><input type="checkbox" id="optVoice" checked> 语音报牌</label>
+      <label><input type="checkbox" id="optMusic" checked> 背景音乐</label>
+      <label>封顶 <select id="optCap"><option value="3">3番</option><option value="4" selected>4番</option><option value="5">5番</option><option value="6">6番</option></select></label>
+      <label>出牌限时 <select id="optTime"><option value="0" selected>不限</option><option value="15">15秒</option><option value="30">30秒</option></select></label>
+      <label>速度 <select id="optSpeed"><option value="slow">慢</option><option value="normal" selected>中</option><option value="fast">快</option></select></label>
+    </div>
+    <div class="lb-btns">
+      <button class="pill ghost" id="btnRules">📖 规则番型</button>
+      <button class="pill ghost" id="btnReset">清零积分</button>
+      <button class="pill big" id="btnStart">开始游戏</button>
+    </div>
+  </div>
+</div>
+
+<div id="rules" class="overlay">
+  <div class="rules-card">
+    <button class="x" id="rulesClose">✕</button>
+    <h2>四川麻将 · 血战到底 规则</h2>
+    <h3>基本规则</h3>
+    <ul>
+      <li>只用 万、条、筒 共 108 张牌；<b>只能碰、杠，不能吃</b>。</li>
+      <li><b>换三张</b>：开局每人拿出同花色 3 张，随机顺时针/逆时针/对家交换。</li>
+      <li><b>定缺</b>：每人选一门花色作为缺门，必须先打完缺门才能打其他牌，手里有缺门牌不能胡。</li>
+      <li><b>血战到底</b>：一家胡牌后离场，其余人继续，直到三家胡牌或牌摸完。可一炮多响。</li>
+      <li><b>过手胡</b>：放弃点炮胡后，直到自己下次摸牌前不能再点炮胡。</li>
+      <li><b>杠</b>：直杠（刮风）点杠者付 2；巴杠（刮风）每家付 1，可被抢杠胡；暗杠（下雨）每家付 2。</li>
+      <li><b>流局</b>：查花猪（手里仍有缺门者赔每家封顶）、查大叫（未听牌者赔听牌者最大番）、未听牌者退还杠钱（退税）。</li>
+    </ul>
+    <h3>番型（每番翻倍，1 番 = 2 分，0 番 = 1 分）</h3>
+    <table class="ftab">
+      <tr><td>平胡</td><td>0 番</td><td>普通 4 组 + 1 对</td></tr>
+      <tr><td>对对胡</td><td>1 番</td><td>全部是刻子 + 1 对</td></tr>
+      <tr><td>清一色</td><td>2 番</td><td>全部同一花色</td></tr>
+      <tr><td>七对</td><td>2 番</td><td>7 个对子</td></tr>
+      <tr><td>龙七对</td><td>3 番</td><td>七对中含 4 张相同</td></tr>
+      <tr><td>带幺九</td><td>2 番</td><td>每组牌和将都带 1 或 9</td></tr>
+      <tr><td>将对</td><td>3 番</td><td>对对胡且全是 2、5、8</td></tr>
+      <tr><td>金钩钓</td><td>+1 番</td><td>碰杠 4 组，单钓 1 张</td></tr>
+      <tr><td>根</td><td>+1 番/个</td><td>4 张相同的牌（含杠）</td></tr>
+      <tr><td>杠上花 / 杠上炮 / 抢杠胡 / 海底</td><td>+1 番</td><td></td></tr>
+      <tr><td>天胡 / 地胡</td><td>封顶</td><td></td></tr>
+    </table>
+    <p>自摸：其他未胡的每家都付；勾选"自摸加底"时每家额外 +1。</p>
+    <h3>电脑难度</h3>
+    <ul>
+      <li><b>新手</b>：只看眼前，常打错牌，不会防守。</li>
+      <li><b>普通</b>：计算向听数与进张数，不懂防守。</li>
+      <li><b>高手</b>：进张 + 胡率估算 + 番型价值 + 读牌防守（看缺门、筋牌、清一色迹象）。</li>
+      <li><b>雀神</b>：对候选打法做数百局蒙特卡洛推演，比较胡率×得分−放炮损失，碰杠也用模拟决定。<b>不偷看任何人的手牌</b>。</li>
+    </ul>
+  </div>
+</div>
+
+<script src="js/tiles.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/advisor.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
