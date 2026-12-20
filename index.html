@@ -2,7 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -40,6 +43,10 @@
         <button data-bm="danger">风险</button>
       </div>
       <button id="hintClose">✕</button>
+    </div>
+    <div class="htabs">
+      <button data-ht="body" class="on">📊 AI 分析</button>
+      <button data-ht="log">📜 战报</button>
     </div>
     <div id="hintBody"><div class="sec"><p>轮到你操作时，这里会显示：</p><ul><li>每种打法的<b>胡牌率</b>（蒙特卡洛模拟）</li><li>为什么推荐这张牌</li><li>胡率是怎么算出来的</li><li>怎么打优势更大、哪些牌危险</li></ul></div></div>
     <div class="hlog-t">📜 战报</div>

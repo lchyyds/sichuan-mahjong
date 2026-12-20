@@ -41,10 +41,10 @@
 
     fit() {
       document.body.classList.toggle('hint-closed', !this.hintOpen);
-      const narrow = window.innerWidth <= 960;
-      const panelW = this.hintOpen && !narrow ? 380 : 0;
-      const panelH = this.hintOpen && narrow ? Math.round(window.innerHeight * 0.38) : 0;
-      const w = window.innerWidth - panelW, h = window.innerHeight - panelH;
+      const wrap = this.$stage.parentElement;
+      const r = wrap.getBoundingClientRect();
+      const w = r.width || window.innerWidth;
+      const h = r.height || window.innerHeight;
       const s = Math.min(w / 1280, h / 720);
       this.$stage.style.transform = `translate(-50%,-50%) scale(${s})`;
     }
@@ -104,6 +104,17 @@
           this.discard(d.t);
         }
       });
+      // 移动端「AI分析 / 战报」标签切换
+      const hintEl = $('#hint');
+      if (hintEl) {
+        hintEl.querySelectorAll('[data-ht]').forEach((b) => {
+          b.onclick = () => {
+            const mode = b.dataset.ht;
+            hintEl.classList.toggle('tab-log', mode === 'log');
+            hintEl.querySelectorAll('[data-ht]').forEach((x) => x.classList.toggle('on', x === b));
+          };
+        });
+      }
       // 牌底角标模式切换
       document.querySelectorAll('[data-bm]').forEach((b) => {
         b.onclick = () => {
