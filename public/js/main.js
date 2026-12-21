@@ -79,6 +79,7 @@
   function setMode(mode) {
     document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
     $('#paneSolo').style.display = mode === 'solo' ? '' : 'none';
+    if ($('#soloActions')) $('#soloActions').style.display = mode === 'solo' ? '' : 'none';
     $('#paneOnline').style.display = mode === 'online' ? '' : 'none';
     if (mode === 'online' && !MJ.Auth.onlineAvailable) {
       $('#onlineWarn').style.display = '';

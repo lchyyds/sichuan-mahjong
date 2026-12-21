@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='4' width='52' height='56' rx='10' fill='%23fff8e7' stroke='%230e7a48' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23d62828' font-family='serif' font-weight='bold'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=3.7">
+<link rel="stylesheet" href="css/style.css?v=3.8">
 </head>
 <body>
 <div id="app">
@@ -70,7 +70,7 @@
       <button data-mode="solo" class="on">单机对局</button>
       <button data-mode="online">好友开黑</button>
     </div>
-    <div id="paneSolo">
+    <div id="paneSolo" class="lb-panel">
       <div class="lb-sec">
         <div class="lb-t">选择对手强度</div>
         <div class="presets">
@@ -102,14 +102,14 @@
           <label>速度 <select id="optSpeed"><option value="slow">慢</option><option value="normal" selected>中</option><option value="fast">快</option></select></label>
         </div>
       </div>
-      <div class="lb-btns">
-        <button class="pill ghost" id="btnRules">规则番型</button>
-        <button class="pill ghost" id="btnReset">清零积分</button>
-        <button class="pill big" id="btnStart">开始对局</button>
-      </div>
+    </div>
+    <div id="soloActions" class="lb-btns">
+      <button class="pill ghost" id="btnRules">规则番型</button>
+      <button class="pill ghost" id="btnReset">清零积分</button>
+      <button class="pill big" id="btnStart">开始对局</button>
     </div>
     <div id="paneOnline" style="display:none">
-      <div class="lb-sec online-box">
+      <div class="lb-panel online-panel">
         <div class="lb-t">好友开黑 · 空位 AI 自动补位</div>
         <p class="online-tip">创建房间生成 4 位房号或邀请链接，不够 4 人也能直接开局，支持实时语音开麦。</p>
         <div id="onlineWarn" class="online-warn" style="display:none"></div>
@@ -117,7 +117,7 @@
           <button class="pill big" id="btnCreateRoom">创建好友房</button>
         </div>
         <div class="room-join">
-          <input id="joinCode" type="text" inputmode="numeric" maxlength="4" placeholder="4 位房号">
+          <input id="joinCode" type="text" inputmode="numeric" maxlength="4" placeholder="输入 4 位房号">
           <button class="pill" id="btnJoinRoom">加入房间</button>
         </div>
       </div>
@@ -304,6 +304,6 @@
 <script src="js/voice.js?v=3.1"></script>
 <script src="js/online.js?v=3.1"></script>
 <script src="js/ui.js?v=3.5"></script>
-<script src="js/main.js?v=3.3"></script>
+<script src="js/main.js?v=3.8"></script>
 </body>
 </html>
