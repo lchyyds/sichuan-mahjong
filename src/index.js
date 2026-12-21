@@ -178,7 +178,14 @@ export default {
         const fwdHeaders = new Headers(request.headers);
         fwdHeaders.set("x-user-id", user.id);
         fwdHeaders.set("x-user-nick", encodeURIComponent(user.nickname));
-        fwdHeaders.set("x-user-avatar", user.avatar && user.avatar.startsWith("assets/") ? user.avatar : "assets/avatar_player.jpg");
+        if (user.avatar && user.avatar.startsWith("assets/")) {
+          // Preset avatars are tiny: forward full profile to skip duplicate D1 read inside DO
+          fwdHeaders.set("x-user-avatar", user.avatar);
+          fwdHeaders.set("x-user-bio", encodeURIComponent(user.bio || ""));
+          fwdHeaders.set("x-profile-complete", "1");
+        } else {
+          fwdHeaders.set("x-user-avatar", "assets/avatar_player.jpg");
+        }
         const fwdReq = new Request(`https://room.internal/ws?code=${code}`, {
           method: "GET",
           headers: fwdHeaders,

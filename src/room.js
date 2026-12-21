@@ -918,8 +918,8 @@ export class MahjongRoom extends DurableObject {
       const fanName = p.won ? p.won.fan.name : p.endInfo || "";
       stmts.push(
         this.env.DB.prepare(
-          "INSERT OR IGNORE INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade) VALUES (?, ?, ?, ?, ?, ?, NULL)"
-        ).bind(matchId, p.userId, p.delta, won, fan, fanName)
+          "INSERT OR IGNORE INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)"
+        ).bind(matchId, p.userId, p.delta, won, fan, fanName, now)
       );
       stmts.push(
         this.env.DB.prepare(
@@ -994,9 +994,10 @@ export class MahjongRoom extends DurableObject {
     const userId = request.headers.get("x-user-id");
     const nickname = decodeURIComponent(request.headers.get("x-user-nick") || "牌友");
     let avatar = request.headers.get("x-user-avatar") || "assets/avatar_player.jpg";
-    let bio = "";
-    // Load latest avatar & bio from D1 (supports large custom base64 avatars that shouldn't ride in HTTP headers)
-    if (userId && this.env.DB) {
+    let bio = decodeURIComponent(request.headers.get("x-user-bio") || "");
+    const profileComplete = request.headers.get("x-profile-complete") === "1";
+    // Only query D1 again when Worker couldn't forward a large custom base64 avatar via headers
+    if (!profileComplete && userId && this.env.DB) {
       try {
         const urow = await this.env.DB.prepare("SELECT nickname, avatar, bio FROM users WHERE id = ?").bind(userId).first();
         if (urow) {
@@ -1058,7 +1059,8 @@ export class MahjongRoom extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId, nickname, avatar });
+    // Keep WebSocket attachment minimal (Cloudflare DO limit: 16,384 bytes — custom avatars must NOT go here)
+    server.serializeAttachment({ userId });
 
     // Send initial state to everyone
     this.broadcast();

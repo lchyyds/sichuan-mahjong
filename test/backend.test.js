@@ -70,6 +70,8 @@ function createMockD1() {
   db.exec(schema);
   const schema2 = fs.readFileSync(new URL("../migrations/0002_profile_bio.sql", import.meta.url), "utf8");
   db.exec(schema2);
+  const schema3 = fs.readFileSync(new URL("../migrations/0003_bank_grade_indexes.sql", import.meta.url), "utf8");
+  db.exec(schema3);
 
   function wrapStmt(sql, params = []) {
     return {
@@ -250,6 +252,8 @@ async function joinPlayer(user) {
       "x-user-id": user.id,
       "x-user-nick": encodeURIComponent(user.nickname),
       "x-user-avatar": user.avatar,
+      "x-user-bio": encodeURIComponent(user.bio || ""),
+      "x-profile-complete": user.avatar && user.avatar.startsWith("assets/") ? "1" : "0",
     },
   });
   await room.fetch(req);

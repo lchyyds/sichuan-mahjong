@@ -223,7 +223,10 @@ export async function handleLogin(request, env) {
   const password = String(body.password || "");
   if (!usernameKey || !password) return json({ error: "请输入用户名和密码" }, 400);
 
-  const row = await env.DB.prepare("SELECT * FROM users WHERE username = ?").bind(usernameKey).first();
+  const row = await env.DB.prepare(
+    `SELECT id, username, nickname, avatar, bio, password_hash, password_salt, score, games, wins, best_fan
+     FROM users WHERE username = ?`
+  ).bind(usernameKey).first();
   if (!row) return json({ error: "用户名或密码错误" }, 401);
 
   const { hashHex } = await hashPassword(password, row.password_salt);
@@ -252,12 +255,12 @@ export async function handleMe(request, env) {
   const user = await getSessionUser(env, request);
   if (!user) return json({ user: null }, 200);
   const recent = await env.DB.prepare(
-    `SELECT m.id, m.mode, m.room_code, m.round_no, m.players_json, m.created_at,
+    `SELECT m.id, m.mode, m.room_code, m.round_no, mp.created_at,
             mp.delta, mp.won, mp.fan, mp.fan_name, mp.grade
      FROM match_players mp
      JOIN matches m ON m.id = mp.match_id
      WHERE mp.user_id = ?
-     ORDER BY m.created_at DESC
+     ORDER BY mp.created_at DESC
      LIMIT 15`
   )
     .bind(user.id)
@@ -334,8 +337,8 @@ export async function handleRecordSolo(request, env) {
       "INSERT INTO matches (id, mode, room_code, round_no, players_json, created_at) VALUES (?, 'solo', NULL, ?, ?, ?)"
     ).bind(matchId, roundNo, JSON.stringify(playersSummary), now),
     env.DB.prepare(
-      "INSERT INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(matchId, user.id, delta, won, fan, fanName, grade),
+      "INSERT INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(matchId, user.id, delta, won, fan, fanName, grade, now),
     env.DB.prepare(
       `UPDATE users
        SET score = score + ?, games = games + 1, wins = wins + ?, best_fan = MAX(best_fan, ?)

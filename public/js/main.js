@@ -419,13 +419,38 @@
   }
 
   // ===== 联网好友房 =====
+  let joiningRoom = false;
+  let joinTimer = null;
+  function setJoinBusy(busy, label) {
+    joiningRoom = !!busy;
+    clearTimeout(joinTimer);
+    const bc = $('#btnCreateRoom');
+    const bj = $('#btnJoinRoom');
+    if (bc) {
+      bc.disabled = joiningRoom;
+      if (!joiningRoom) bc.textContent = '🀄 创建好友房';
+      else if (label === 'create') bc.textContent = '正在创建…';
+    }
+    if (bj) {
+      bj.disabled = joiningRoom;
+      if (!joiningRoom) bj.textContent = '加入房间';
+      else if (label === 'join') bj.textContent = '正在进入…';
+    }
+    if (joiningRoom) {
+      joinTimer = setTimeout(() => setJoinBusy(false), 12000);
+    }
+  }
+
   async function createAndJoinRoom() {
+    if (joiningRoom) return;
     if (!MJ.Auth.onlineAvailable) { alert('当前环境不支持联机，请部署到 Cloudflare Workers 后使用'); return; }
     if (!MJ.Auth.user) { pendingRoomAfterAuth = '__CREATE__'; openAuth('login'); return; }
+    setJoinBusy(true, 'create');
     try {
       const code = await MJ.Auth.createRoom();
-      joinOnlineRoom(code);
+      joinOnlineRoom(code, true);
     } catch (e) {
+      setJoinBusy(false);
       alert(e.message || '创建房间失败');
     }
   }
@@ -462,11 +487,14 @@
       : `当前 ${humans}/4 名真人，等待房主开始…`;
   }
 
-  function joinOnlineRoom(code) {
+  function joinOnlineRoom(code, fromCreate = false) {
+    if (joiningRoom && !fromCreate) return;
     code = String(code || '').replace(/\D/g, '').slice(0, 4);
-    if (code.length !== 4) { alert('请输入 4 位数字房号'); return; }
-    if (!MJ.Auth.onlineAvailable) { alert('当前环境不支持联机'); return; }
-    if (!MJ.Auth.user) { pendingRoomAfterAuth = code; openAuth('login'); return; }
+    if (code.length !== 4) { setJoinBusy(false); alert('请输入 4 位数字房号'); return; }
+    if (!MJ.Auth.onlineAvailable) { setJoinBusy(false); alert('当前环境不支持联机'); return; }
+    if (!MJ.Auth.user) { setJoinBusy(false); pendingRoomAfterAuth = code; openAuth('login'); return; }
+    setJoinBusy(true, fromCreate ? 'create' : 'join');
+    ui.toast && ui.toast(`正在进入房间 ${code}…`);
     MJ.Audio.init();
     MJ.Audio.voiceOn = cfg.voice;
     MJ.Audio.setMusic(cfg.music);
@@ -488,11 +516,13 @@
         else if (allowed && ui.hintOpen !== cfg.hint) { ui.hintOpen = cfg.hint; ui.fit(); }
       },
       onLobby: (st) => {
+        setJoinBusy(false);
         $('#lobby').classList.add('show');
         $('#modal').classList.remove('show');
         renderRoomLobby(st);
       },
       onPlayStart: () => {
+        setJoinBusy(false);
         $('#roomModal').classList.remove('show');
         $('#lobby').classList.remove('show');
         $('#modal').classList.remove('show');
@@ -501,6 +531,7 @@
         syncTop();
       },
       onRoundEnd: async (summary, st) => {
+        setJoinBusy(false);
         const r = await ui.showSettlement(summary, st.roundNo, {
           subNote: `好友房 ${st.code} · 战绩已同步云端`,
           lobbyLabel: '返回房间',
@@ -515,7 +546,7 @@
         }
       },
       onStatus: (msg) => ui.toast && ui.toast(msg),
-      onError: (msg) => { alert(msg); toLobby(true); },
+      onError: (msg) => { setJoinBusy(false); alert(msg); toLobby(true); },
       onAuthUpdate: () => renderAcctBar(),
     });
     ui.attach(game);
