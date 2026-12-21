@@ -46,8 +46,9 @@ globalThis.WebSocketPair = class {
     const make = (peer) => ({
       _att: null,
       _msgs: [],
+      _sent: [],
       _closed: false,
-      send(d) { if (!this._closed) peer._msgs.push(d); },
+      send(d) { if (!this._closed) { this._sent.push(d); if (peer) peer._msgs.push(d); } },
       close() { this._closed = true; },
       serializeAttachment(v) { this._att = structuredClone(v); },
       deserializeAttachment() { return this._att; },
@@ -67,6 +68,8 @@ function createMockD1() {
   const db = new DatabaseSync(":memory:");
   const schema = fs.readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8");
   db.exec(schema);
+  const schema2 = fs.readFileSync(new URL("../migrations/0002_profile_bio.sql", import.meta.url), "utf8");
+  db.exec(schema2);
 
   function wrapStmt(sql, params = []) {
     return {
@@ -264,6 +267,17 @@ const oldWsA = wsA;
 const wsA2 = await joinPlayer(d1.user);
 assert.equal(oldWsA._closed, true, "Stale duplicate socket for same userId should be closed on reconnect");
 assert.equal(wsA2._closed, false, "New socket should remain open");
+
+// Verify WebRTC signaling relay stamps fromSeat & delivers strictly to target player
+wsB._sent.length = 0;
+await room.webSocketMessage(wsA2, JSON.stringify({ type: "rtc", toSeat: 1, data: { sdp: { type: "offer", sdp: "v=0" } } }));
+const rtcMsg = wsB._sent.map((s) => JSON.parse(s)).find((m) => m.type === "rtc");
+assert(rtcMsg && rtcMsg.fromSeat === 0 && rtcMsg.data.sdp.type === "offer", "WebRTC signal should relay with server-stamped fromSeat=0");
+
+// Verify live profile update (avatar data URL + nickname + bio)
+await room.webSocketMessage(wsA2, JSON.stringify({ type: "profile", nickname: "川中雀王", bio: "不服来战", avatar: "data:image/jpeg;base64,/9j/4AAQSkZJRg==" }));
+assert.equal(room.room.players[0].name, "川中雀王");
+assert.equal(room.room.players[0].bio, "不服来战");
 
 // Host Alice starts the game
 await room.webSocketMessage(wsA2, JSON.stringify({ type: "start" }));

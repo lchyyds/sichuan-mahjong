@@ -103,12 +103,24 @@ export async function createSession(env, userId) {
   return raw;
 }
 
+function cleanBio(b) {
+  return String(b || "").replace(/[<>&"'`]/g, "").trim().slice(0, 50);
+}
+
+function cleanAvatar(av) {
+  if (ALLOWED_AVATARS.has(av)) return av;
+  if (typeof av === "string" && av.length <= 65000 && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(av)) {
+    return av;
+  }
+  return null;
+}
+
 export async function getSessionUser(env, request) {
   const token = extractToken(request);
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.nickname, u.avatar, u.score, u.games, u.wins, u.best_fan, u.created_at, s.expires_at
+    `SELECT u.id, u.username, u.nickname, u.avatar, u.bio, u.score, u.games, u.wins, u.best_fan, u.created_at, s.expires_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?`
@@ -139,6 +151,7 @@ function publicUser(u) {
     username: u.username,
     nickname: u.nickname,
     avatar: u.avatar,
+    bio: u.bio || "",
     score: u.score,
     games: u.games,
     wins: u.wins,
@@ -181,20 +194,21 @@ export async function handleRegister(request, env) {
   if (exists) return json({ error: "该用户名已被注册" }, 409);
 
   const nickname = cleanNickname(body.nickname, rawUser);
-  const avatar = ALLOWED_AVATARS.has(body.avatar) ? body.avatar : "assets/avatar_player.jpg";
+  const avatar = cleanAvatar(body.avatar) || "assets/avatar_player.jpg";
+  const bio = cleanBio(body.bio);
   const { saltHex, hashHex } = await hashPassword(password);
   const id = crypto.randomUUID();
   const now = Date.now();
 
   await env.DB.prepare(
-    `INSERT INTO users (id, username, nickname, avatar, password_hash, password_salt, score, games, wins, best_fan, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`
+    `INSERT INTO users (id, username, nickname, avatar, bio, password_hash, password_salt, score, games, wins, best_fan, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`
   )
-    .bind(id, usernameKey, nickname, avatar, hashHex, saltHex, now)
+    .bind(id, usernameKey, nickname, avatar, bio, hashHex, saltHex, now)
     .run();
 
   const token = await createSession(env, id);
-  const user = { id, username: usernameKey, nickname, avatar, score: 0, games: 0, wins: 0, best_fan: 0 };
+  const user = { id, username: usernameKey, nickname, avatar, bio, score: 0, games: 0, wins: 0, best_fan: 0 };
   return json(
     { user: publicUser(user) },
     201,
@@ -271,16 +285,17 @@ export async function handleUpdateProfile(request, env) {
   const body = await readJson(request);
   if (!body) return json({ error: "请求格式错误" }, 400);
   const nickname = cleanNickname(body.nickname ?? user.nickname, user.nickname);
-  const avatar = ALLOWED_AVATARS.has(body.avatar) ? body.avatar : user.avatar;
-  await env.DB.prepare("UPDATE users SET nickname = ?, avatar = ? WHERE id = ?")
-    .bind(nickname, avatar, user.id)
+  const avatar = body.avatar !== undefined ? (cleanAvatar(body.avatar) || user.avatar) : user.avatar;
+  const bio = body.bio !== undefined ? cleanBio(body.bio) : (user.bio || "");
+  await env.DB.prepare("UPDATE users SET nickname = ?, avatar = ?, bio = ? WHERE id = ?")
+    .bind(nickname, avatar, bio, user.id)
     .run();
-  return json({ user: publicUser({ ...user, nickname, avatar }) });
+  return json({ user: publicUser({ ...user, nickname, avatar, bio }) });
 }
 
 export async function handleLeaderboard(env) {
   const rows = await env.DB.prepare(
-    `SELECT nickname, avatar, score, games, wins, best_fan
+    `SELECT nickname, avatar, bio, score, games, wins, best_fan
      FROM users
      ORDER BY score DESC, wins DESC, games ASC
      LIMIT 20`
@@ -289,6 +304,7 @@ export async function handleLeaderboard(env) {
     list: (rows.results || []).map((r) => ({
       nickname: r.nickname,
       avatar: r.avatar,
+      bio: r.bio || "",
       score: r.score,
       games: r.games,
       wins: r.wins,
@@ -327,7 +343,7 @@ export async function handleRecordSolo(request, env) {
     ).bind(delta, won, won ? fan : 0, user.id),
   ]);
   const updated = await env.DB.prepare(
-    "SELECT id, username, nickname, avatar, score, games, wins, best_fan FROM users WHERE id = ?"
+    "SELECT id, username, nickname, avatar, bio, score, games, wins, best_fan FROM users WHERE id = ?"
   )
     .bind(user.id)
     .first();

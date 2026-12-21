@@ -98,7 +98,14 @@
     } else {
       h += `<p>③ 你还差 <b>${best.sh}</b> 步才听牌，每一步都要先摸到对应的牌，概率连乘后下降很快；剩余 ${N} 巡${N < best.sh * 3 ? '几乎不够用' : '还算充裕'}。</p>`;
     }
-    if (best.mc) h += `<p>④ 实际数值来自 <b>${best.mc.trials}</b> 局蒙特卡洛模拟：随机打乱未见牌，模拟你之后每一次摸牌和打牌，统计能胡的比例 = <b>${pct(best.mc.win)}</b>（其中自摸占 ${pct(best.mc.zimoRate)}，平均 ${best.mc.avgTurn.toFixed(1)} 巡后胡）。模拟未计入碰牌机会，属于保守估计。</p>`;
+    if (best.mc) {
+      const shapeTxt = best.sh === 1
+        ? `听牌好形率（两面/多面）<b>${pct(best.mc.goodShapeRate)}</b>，平均听 <b>${best.mc.nextUke.toFixed(1)}</b> 张`
+        : best.sh >= 2
+          ? `二阶平均进张 <b>${best.mc.nextUke.toFixed(1)}</b> 张${best.mc.improveTiles ? `，另有改良张 <b>${best.mc.improveTiles}</b> 张` : ''}`
+          : (best.mc.goodShapeRate ? '多面/好形听牌' : '单钓/边坎听牌');
+      h += `<p>④ 本次由<b>确定性精确牌效引擎</b>（非随机蒙特卡洛！）穷举计算，零抖动：${shapeTxt}；综合胡率 = <b>${pct(best.mc.win)}</b>（自摸理论占比 ${pct(best.mc.zimoRate)}）。</p>`;
+    }
     h += `</div>`;
     return h;
   }
@@ -121,14 +128,15 @@
     I.wall = game.wall.length;
     const list = E.list;
     const handC = MJ.counts(game.players[seat].hand);
-    const trials = list.length > 9 ? 300 : 420;
     for (let i = 0; i < list.length; i++) {
       if (isStale()) return null;
       const cd = list[i];
-      cd.mc = MJ.AI.mcCandidate(I, cd.tile, trials);
+      I.c[cd.tile]--;
+      cd.mc = MJ.evalExact(I.c, I.que, I.melds, I.unseen, I.N, I.U, I.A, I.cap, I.jiadi);
+      I.c[cd.tile]++;
       cd.mcWin = cd.mc.win;
-      const val = cd.mc.win > 0 ? cd.mc.avgValue : cd.pot.value;
-      cd.score = cd.mc.win * val - cd.danger * E.loss * 1.25;
+      const shapeBonus = cd.mc.goodShapeRate * 0.12 + Math.min(0.08, (cd.mc.improveTiles || 0) * 0.004);
+      cd.score = cd.mc.win * cd.mc.avgValue + shapeBonus - cd.danger * E.loss * 1.35;
       if (cd.sh === 0) {
         const cAfter = Int8Array.from(handC);
         cAfter[cd.tile]--;
@@ -275,7 +283,7 @@
       if (after.pot.fp > hold.pot.fp) why.push('碰后番型潜力更高（对对胡/清一色方向）');
       why.push('碰牌后手牌变少、更难防守，也更容易暴露牌型');
     }
-    h += `<div class="sec"><div class="sec-t">为什么？</div><ul>${why.map((x) => `<li>${x}</li>`).join('')}</ul><small class="muted">胡率来自 300 局蒙特卡洛模拟对比"碰"和"不碰"两种未来。</small></div>`;
+    h += `<div class="sec"><div class="sec-t">为什么？</div><ul>${why.map((x) => `<li>${x}</li>`).join('')}</ul><small class="muted">基于精确二阶进张与概率 DP 对比“碰”和“不碰”（零随机误差）。</small></div>`;
     return { html: gangAdv + h, action: doPeng ? 'peng' : 'pass' };
   };
 

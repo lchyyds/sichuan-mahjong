@@ -237,6 +237,8 @@ export class MahjongRoom extends DurableObject {
         score: p.score,
         auto: p.auto,
         online: p.online,
+        micOn: !!p.micOn,
+        bio: p.bio || "",
         hand: showHand ? p.hand.slice() : [],
         handCount: p.hand.length,
         drawn: isMe ? p.drawn : null,
@@ -991,7 +993,18 @@ export class MahjongRoom extends DurableObject {
 
     const userId = request.headers.get("x-user-id");
     const nickname = decodeURIComponent(request.headers.get("x-user-nick") || "牌友");
-    const avatar = request.headers.get("x-user-avatar") || "assets/avatar_player.jpg";
+    let avatar = request.headers.get("x-user-avatar") || "assets/avatar_player.jpg";
+    let bio = "";
+    // Load latest avatar & bio from D1 (supports large custom base64 avatars that shouldn't ride in HTTP headers)
+    if (userId && this.env.DB) {
+      try {
+        const urow = await this.env.DB.prepare("SELECT nickname, avatar, bio FROM users WHERE id = ?").bind(userId).first();
+        if (urow) {
+          avatar = urow.avatar || avatar;
+          bio = urow.bio || "";
+        }
+      } catch {}
+    }
     if (!userId) return new Response("Unauthorized", { status: 401 });
 
     // Join or reconnect
@@ -1016,8 +1029,10 @@ export class MahjongRoom extends DurableObject {
         isAI: false,
         name: nickname,
         avatar,
+        bio,
         pitch: 1.0,
         auto: false,
+        micOn: false,
         online: true,
       });
       if (!this.room.hostId) this.room.hostId = userId;
@@ -1026,6 +1041,8 @@ export class MahjongRoom extends DurableObject {
       const slot = this.room.players[seatIdx];
       slot.name = nickname;
       slot.avatar = avatar;
+      slot.bio = bio;
+      slot.auto = false;
       slot.online = true;
     }
 
@@ -1067,6 +1084,46 @@ export class MahjongRoom extends DurableObject {
       return;
     }
 
+    // ===== 实时语音信令转发（WebRTC Offer/Answer/ICE，由服务端加盖 fromSeat 防伪造） =====
+    if (msg.type === "rtc") {
+      const toSeat = msg.toSeat | 0;
+      const target = r.players[toSeat];
+      if (!target || target.isAI || !target.userId || toSeat === seat) return;
+      for (const otherWs of this.ctx.getWebSockets()) {
+        const otherAtt = otherWs.deserializeAttachment();
+        if (otherAtt && otherAtt.userId === target.userId) {
+          try {
+            otherWs.send(JSON.stringify({ type: "rtc", fromSeat: seat, data: msg.data }));
+          } catch {}
+        }
+      }
+      return;
+    }
+
+    if (msg.type === "mic") {
+      r.players[seat].micOn = !!msg.on;
+      this.save();
+      this.broadcast();
+      return;
+    }
+
+    if (msg.type === "profile") {
+      const newNick = String(msg.nickname || "").replace(/[<>&"'`]/g, "").trim().slice(0, 16);
+      const newBio = String(msg.bio || "").replace(/[<>&"'`]/g, "").trim().slice(0, 50);
+      if (newNick) r.players[seat].name = newNick;
+      if (msg.bio !== undefined) r.players[seat].bio = newBio;
+      if (
+        typeof msg.avatar === "string" &&
+        (msg.avatar.startsWith("assets/avatar_") ||
+          (msg.avatar.length <= 65000 && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(msg.avatar)))
+      ) {
+        r.players[seat].avatar = msg.avatar;
+      }
+      this.save();
+      this.broadcast();
+      return;
+    }
+
     if (msg.type === "auto") {
       r.players[seat].auto = !!msg.on;
       const gp = this.gameProxy();
@@ -1092,15 +1149,43 @@ export class MahjongRoom extends DurableObject {
     }
 
     if (msg.type === "leave") {
+      const p = r.players[seat];
+      const oldName = p.name;
+      p.micOn = false;
       if (r.phase === "lobby" || r.phase === "end") {
-        const oldName = r.players[seat].name;
-        const score = r.players[seat].score;
-        Object.assign(r.players[seat], defaultSeat(seat), { score });
+        const score = p.score;
+        Object.assign(p, defaultSeat(seat), { score });
         if (r.hostId === att.userId) {
-          const next = r.players.find((p) => !p.isAI);
+          const next = r.players.find((x) => !x.isAI);
           r.hostId = next ? next.userId : null;
         }
         this.addLog(`${oldName} 离开了房间`);
+        this.save();
+        this.broadcast();
+      } else {
+        // 中途退出：立即切换为 AI 托管代打并加速推进，避免全桌干等
+        p.auto = true;
+        p.online = false;
+        if (r.hostId === att.userId) {
+          const nextOnline = r.players.find((x) => !x.isAI && x.userId !== att.userId && x.online);
+          if (nextOnline) r.hostId = nextOnline.userId;
+        }
+        this.addLog(`${oldName} 暂时离开，已由 AI 托管代打（可随时重连）`);
+        const gp = this.gameProxy();
+        if (r.phase === "swap" && !r.swapPicks[seat]) {
+          r.swapPicks[seat] = MJ.AI.chooseSwap(gp, seat, 3);
+          await this.checkSwapComplete();
+        } else if (r.phase === "dingque" && r.quePicks[seat] === undefined) {
+          r.quePicks[seat] = MJ.AI.chooseQue(gp, seat, 3);
+          await this.checkQueComplete();
+        } else if (r.phase === "play") {
+          if (r.subPhase === "self" && r.pendingSelf && r.pendingSelf.seat === seat) {
+            await this.scheduleAlarm(450);
+          } else if ((r.subPhase === "respond" || r.subPhase === "qiangGang") && r.pendingResp && r.pendingResp.opts[seat] && !r.pendingResp.decisions[seat]) {
+            r.pendingResp.decisions[seat] = MJ.AI.decideResponse(gp, seat, r.pendingResp.tile, r.pendingResp.opts[seat], 3);
+            await this.resolveResponsesIfReady();
+          }
+        }
         this.save();
         this.broadcast();
       }

@@ -164,6 +164,17 @@
       this.timerIv = null;
       this.pingIv = null;
       this.lastLogHead = "";
+      this.speakingSeats = new Set();
+      this.voice = MJ.Voice
+        ? new MJ.Voice(this, {
+            onToast: (msg) => this.ui && this.ui.toast && this.ui.toast(msg),
+            onState: (micOn, speakerOn, speakingList) => {
+              this.speakingSeats = new Set(speakingList || []);
+              if (this.cb.onVoiceState) this.cb.onVoiceState(micOn, speakerOn, this.speakingSeats);
+              if (this.phase === "play") this.ui.renderAvatars();
+            },
+          })
+        : null;
       this.connect();
     }
 
@@ -189,6 +200,7 @@
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.type === "state") this.applyState(msg.state);
         else if (msg.type === "event") this.handleEvent(msg.event);
+        else if (msg.type === "rtc" && this.voice) this.voice.handleSignal(msg.fromSeat, msg.data);
       };
       ws.onerror = () => {};
       ws.onclose = (ev) => {
@@ -220,12 +232,20 @@
       this.closed = true;
       clearInterval(this.timerIv);
       clearInterval(this.pingIv);
+      if (this.voice) { this.voice.destroy(); this.voice = null; }
       if (this.ws) { try { this.ws.close(1000, "left"); } catch {} }
     }
 
-    leave() {
-      this.send({ type: "leave" });
+    leave(permanent = false) {
+      if (permanent) this.send({ type: "leave", permanent: true });
+      else this.send({ type: "leave" });
       this.abort();
+    }
+
+    toggleMic() { return this.voice ? this.voice.toggleMic() : Promise.resolve(false); }
+    toggleSpeaker() { return this.voice ? this.voice.toggleSpeaker() : false; }
+    syncProfile(user) {
+      if (user) this.send({ type: "profile", nickname: user.nickname, avatar: user.avatar, bio: user.bio || "" });
     }
 
     setSeatLevel(srvSeat, level) { this.send({ type: "setSeat", seat: srvSeat, level }); }
@@ -309,6 +329,9 @@
           score: sp.score,
           auto: sp.auto,
           online: sp.online,
+          micOn: !!sp.micOn,
+          speaking: this.speakingSeats.has(sp.seat),
+          bio: sp.bio || "",
           name: sp.name + (!sp.isAI && !sp.online ? "(离线)" : ""),
           avatar: sp.avatar,
           pitch: sp.pitch || 1,
@@ -329,6 +352,7 @@
       }
       this.players = nextPlayers;
       this.auto = !!this.players[0].auto;
+      if (this.voice) this.voice.syncPeers(st);
 
       // Sync logs safely (prevent XSS from nicknames)
       const logSig = `${st.seq}:${st.logs ? st.logs.length : 0}`;

@@ -475,8 +475,11 @@
         const badge = s === 0 ? '' : (g.isOnline && p.isAI === false
           ? `<div class="lv ${p.online === false ? '' : 'lv-hu'}">${p.online === false ? '离线' : (p.auto ? '托管' : '牌友')}</div>`
           : `<div class="lv lv${p.level}">${MJ.AI.LEVELS[p.level]}</div>`);
-        h += `<div class="av av${s} ${turn ? 'turn' : ''} ${p.won ? 'won' : ''}">
+        const micBadge = g.isOnline && !p.isAI && p.micOn ? '<i class="mic-dot">🎤</i>' : '';
+        const speakCls = g.isOnline && p.speaking ? 'speaking' : '';
+        h += `<div class="av av${s} ${turn ? 'turn' : ''} ${p.won ? 'won' : ''} ${speakCls}" title="${esc(p.bio || p.name)}">
           <div class="pic"><span class="emo">${p.emoji}</span><img src="${esc(p.avatar)}" onerror="this.remove()"></div>
+          ${micBadge}
           ${g.dealer === s ? '<i class="zhuang">庄</i>' : ''}
           ${p.que >= 0 ? `<i class="que q${p.que}">${MJ.SUIT[p.que]}</i>` : g.phase === 'dingque' ? '<i class="que qx">?</i>' : ''}
           <div class="nm">${esc(p.name)}${s === 0 && g.auto ? '<small>托管</small>' : ''}</div>

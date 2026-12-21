@@ -23,6 +23,7 @@
       <div id="fx"></div>
       <div id="topbar">
         <button data-top="lobby" title="返回大厅">🏠</button>
+        <button data-top="mic" id="topMic" style="display:none" title="实时语音麦克风">🎤 闭麦</button>
         <button data-top="chat" title="川味快捷短语">💬</button>
         <button data-top="hint" class="on" title="AI 提示器">💡 提示</button>
         <button data-top="auto" title="托管（雀神AI代打）">🤖 托管</button>
@@ -59,6 +60,7 @@
   <div class="lb-bg"></div>
   <div class="lb-card">
     <div id="acctBar" class="acct-bar"></div>
+    <div id="rejoinBar" class="rejoin-bar" style="display:none"></div>
     <div class="logo"><span>四川麻将</span><em>血战到底</em></div>
     <div class="mode-tabs">
       <button data-mode="solo" class="on">🤖 单机人机</button>
@@ -126,6 +128,8 @@
       <button data-at="login" class="on">登录账号</button>
       <button data-at="register">注册新号</button>
     </div>
+    <button type="button" class="pill big quick-reg" id="btnQuickReg">⚡ 一键生成简单账号直接玩</button>
+    <div class="auth-sep"><span>或者自己填写</span></div>
     <form id="authForm" autocomplete="on">
       <label class="f-row"><span>用户名</span><input id="aUser" name="username" type="text" autocomplete="username" placeholder="随便起名，中文/字母/数字/符号都行" required minlength="1" maxlength="32"></label>
       <label class="f-row"><span>密码</span><input id="aPass" name="password" type="password" autocomplete="current-password" placeholder="简单好记就行，1位起" required minlength="1" maxlength="64"></label>
@@ -153,7 +157,10 @@
   <div class="rules-card room-card">
     <div class="rm-head">
       <div><small>房间号</small><b id="rmCode">----</b></div>
-      <button class="pill ghost" id="rmCopy">📋 复制邀请链接</button>
+      <div class="rm-head-btns">
+        <button class="pill ghost" id="rmMic">🎤 开麦</button>
+        <button class="pill ghost" id="rmCopy">📋 复制邀请链接</button>
+      </div>
     </div>
     <div id="rmSeats" class="rm-seats"></div>
     <div id="rmCfg" class="rm-cfg">
@@ -166,6 +173,46 @@
     <div class="lb-btns">
       <button class="pill ghost" id="rmLeave">离开房间</button>
       <button class="pill big" id="rmStart">开始开黑</button>
+    </div>
+  </div>
+</div>
+
+<!-- 个人资料编辑弹窗（头像上传 / 昵称 / 简介） -->
+<div id="profileModal" class="overlay">
+  <div class="rules-card auth-card profile-card">
+    <button class="x" id="profClose">✕</button>
+    <h2 style="margin:0 0 10px;text-align:center">✏️ 修改个人资料</h2>
+    <form id="profForm">
+      <div class="prof-av-row">
+        <img id="pAvPreview" src="assets/avatar_player.jpg">
+        <div class="prof-av-ops">
+          <label class="pill ghost upload-btn">📷 从手机上传头像<input id="pAvFile" type="file" accept="image/*" hidden></label>
+          <small class="muted">自动裁剪压缩，秒传不占流量</small>
+        </div>
+      </div>
+      <div class="av-pick" id="pAvPick" style="justify-content:center;margin:8px 0">
+        <img src="assets/avatar_player.jpg" data-av="assets/avatar_player.jpg">
+        <img src="assets/avatar_girl.jpg" data-av="assets/avatar_girl.jpg">
+        <img src="assets/avatar_uncle.jpg" data-av="assets/avatar_uncle.jpg">
+        <img src="assets/avatar_panda.jpg" data-av="assets/avatar_panda.jpg">
+      </div>
+      <label class="f-row"><span>游戏昵称</span><input id="pNick" type="text" maxlength="16" placeholder="随时修改，1~16位" required></label>
+      <label class="f-row"><span>个人简介</span><input id="pBio" type="text" maxlength="50" placeholder="写一句牌桌签名（比如：血战不服来碰）"></label>
+      <div id="profErr" class="auth-err"></div>
+      <button type="submit" class="pill big" id="profSave" style="width:100%;margin-top:6px">保存资料</button>
+    </form>
+  </div>
+</div>
+
+<!-- 联机中途退出选择弹窗 -->
+<div id="exitModal" class="overlay">
+  <div class="rules-card exit-card">
+    <h2 style="margin:0 0 6px;text-align:center">返回大厅？</h2>
+    <p style="text-align:center;font-size:13.5px;color:#e0cfa8;margin:0 0 14px">你正在联机牌局中，请选择离开方式：</p>
+    <div class="exit-btns">
+      <button class="pill big" id="exTemp">🤖 暂离（AI 代打，随时回来）</button>
+      <button class="pill ghost" id="exStay">继续打牌</button>
+      <button class="pill danger" id="exPerm">🚪 彻底退出房间</button>
     </div>
   </div>
 </div>
@@ -228,6 +275,7 @@
 <script src="js/advisor.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
+<script src="js/voice.js"></script>
 <script src="js/online.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>

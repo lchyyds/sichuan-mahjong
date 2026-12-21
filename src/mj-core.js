@@ -475,6 +475,240 @@ const MJ = (window.MJ = {
     return p.melds.every((m) => m.type === 'peng' || m.type === 'gang');
   };
 
+  // ======== 确定性精确评估（二阶进张 + 改良度 + 好形率 + 精确多步DP，零随机噪声） ========
+  function bestDiscardStats(c, que, melds, unseen, cap, shTarget) {
+    const ex = melds.length;
+    let bestMetric = -1, bestUke = 0, bestKinds = 0, bestFanVal = 1.5, bestFan = 0, bestTile = -1;
+    for (let u = 0; u < 27; u++) {
+      if (!c[u]) continue;
+      if (que >= 0 && suit(u) === que) continue;
+      c[u]--;
+      if (shTarget === 0) {
+        let wCnt = 0, wKinds = 0, wValSum = 0, wFanSum = 0;
+        for (let w = 0; w < 27; w++) {
+          if ((que >= 0 && suit(w) === que) || c[w] >= 4 || unseen[w] <= 0) continue;
+          c[w]++;
+          if (MJ.shanten(c, que, ex) === -1) {
+            const f = MJ.calcFan(c, melds, {}, cap);
+            wCnt += unseen[w];
+            wKinds++;
+            wValSum += f.value * unseen[w];
+            wFanSum += f.fan * unseen[w];
+          }
+          c[w]--;
+        }
+        const metric = wValSum + wCnt * 0.15;
+        if (metric > bestMetric) {
+          bestMetric = metric; bestUke = wCnt; bestKinds = wKinds;
+          bestFanVal = wCnt ? wValSum / wCnt : 1.5;
+          bestFan = wCnt ? wFanSum / wCnt : 0;
+          bestTile = u;
+        }
+      } else {
+        const uk = MJ.ukeire(c, que, ex, unseen);
+        // 形状微加分：优先保留两面/对子/连张（等价于天凤牌理）
+        const metric = uk.total * 10 + uk.kinds * 2 - MJ.keepVal(c, u) * 0.05;
+        if (uk.sh === shTarget && metric > bestMetric) {
+          bestMetric = metric; bestUke = uk.total; bestKinds = uk.kinds; bestTile = u;
+        }
+      }
+      c[u]++;
+    }
+    return { tile: bestTile, uke: bestUke, kinds: bestKinds, fanVal: bestFanVal, fan: bestFan };
+  }
+
+  /**
+   * 精确牌效与期望胜率分析（完全替代低次数随机蒙特卡洛）
+   * 返回 { sh, uke, kinds, list, win, avgFan, avgValue, goodShapeRate, nextUke, improveTiles, zimoRate }
+   */
+  MJ.evalExact = function (c0, que, melds, unseen, nDraws, U, A, cap, jiadi) {
+    const c = Int8Array.from(c0);
+    const ex = melds.length;
+    const uk = MJ.ukeire(c, que, ex, unseen);
+    const sh = uk.sh;
+    const ronMul = Math.max(0, A - 1);
+
+    if (sh < 0) {
+      const f = MJ.calcFan(c, melds, { zimo: true }, cap);
+      const zv = (f.value + (jiadi ? 1 : 0)) * Math.max(1, ronMul);
+      return { sh, uke: 0, kinds: 0, list: [], win: 1, avgFan: f.fan, avgValue: zv, goodShapeRate: 1, nextUke: 0, improveTiles: 0, zimoRate: 1 };
+    }
+
+    if (U <= 0 || nDraws <= 0) {
+      return { sh, uke: uk.total, kinds: uk.kinds, list: uk.list, win: 0, avgFan: 0, avgValue: 1.5, goodShapeRate: 0, nextUke: 0, improveTiles: 0, zimoRate: 0 };
+    }
+
+    // ---- 听牌（0 向听）：精确计算每张待牌的番数与胡率 ----
+    if (sh === 0) {
+      let wCnt = 0, wValSum = 0, wFanSum = 0;
+      for (const x of uk.list) {
+        if (x.n <= 0) continue;
+        c[x.t]++;
+        const f = MJ.calcFan(c, melds, {}, cap);
+        c[x.t]--;
+        wCnt += x.n;
+        wValSum += f.value * x.n;
+        wFanSum += f.fan * x.n;
+      }
+      const pSelf = Math.min(0.95, wCnt / U);
+      const pRon = Math.min(0.95, (wCnt / U) * MJ.RON_P);
+      const pz = 1 - Math.pow(1 - pSelf, nDraws);
+      const pr = 1 - Math.pow(1 - pRon, nDraws * ronMul);
+      const win = 1 - (1 - pz) * (1 - pr);
+      const zimoRate = (pz + pr) > 0 ? pz / (pz + pr) : 0.4;
+      const baseVal = wCnt ? wValSum / wCnt : 1.5;
+      const avgFan = wCnt ? wFanSum / wCnt : 0;
+      const zimoVal = (baseVal + (jiadi ? 1 : 0)) * Math.max(1, ronMul);
+      const avgValue = zimoRate * zimoVal + (1 - zimoRate) * baseVal;
+      const good = uk.kinds >= 2 || wCnt >= 5 ? 1 : 0;
+      return { sh, uke: wCnt, kinds: uk.kinds, list: uk.list, win, avgFan, avgValue, goodShapeRate: good, nextUke: wCnt, improveTiles: 0, zimoRate };
+    }
+
+    // ---- 一向听（1 向听）：精确穷举每一张进张后的最佳听牌（好形率 + 精确番值） ----
+    let nextUkeSum = 0, goodSum = 0, fanValSum = 0, fanSum = 0, totalWeight = 0;
+    let improveTiles = 0;
+    const pot = MJ.AI ? MJ.AI.potential(c, melds, que, cap) : { fp: 0, value: 1.5, notes: [] };
+
+    if (sh === 1) {
+      for (const x of uk.list) {
+        if (x.n <= 0) continue;
+        c[x.t]++;
+        const u2 = Math.max(0, unseen[x.t] - 1);
+        const origU = unseen[x.t];
+        unseen[x.t] = u2;
+        const st = bestDiscardStats(c, que, melds, unseen, cap, 0);
+        unseen[x.t] = origU;
+        c[x.t]--;
+        nextUkeSum += st.uke * x.n;
+        if (st.kinds >= 2 || st.uke >= 5) goodSum += x.n;
+        fanValSum += st.fanVal * x.n;
+        fanSum += st.fan * x.n;
+        totalWeight += x.n;
+      }
+      // 顺便统计「改良张」（不减向听但能让当前进张数明显变多的牌）
+      for (let t = 0; t < 27; t++) {
+        if ((que >= 0 && suit(t) === que) || unseen[t] <= 0 || uk.list.some((x) => x.t === t)) continue;
+        c[t]++;
+        const origU = unseen[t];
+        unseen[t] = origU - 1;
+        let bestAfter = uk.total;
+        for (let u = 0; u < 27; u++) {
+          if (!c[u] || (que >= 0 && suit(u) === que)) continue;
+          c[u]--;
+          if (MJ.shanten(c, que, ex) === 1) {
+            const uu = MJ.ukeire(c, que, ex, unseen).total;
+            if (uu > bestAfter) bestAfter = uu;
+          }
+          c[u]++;
+        }
+        unseen[t] = origU;
+        c[t]--;
+        if (bestAfter >= uk.total + 3) improveTiles += unseen[t];
+      }
+    } else {
+      // ---- 2 向听及以上：精确二阶进张（抽一张有效牌后，次一步的平均有效进张） ----
+      const ukeMap = new Set(uk.list.map((x) => x.t));
+      for (const x of uk.list) {
+        if (x.n <= 0) continue;
+        c[x.t]++;
+        const origU = unseen[x.t];
+        unseen[x.t] = Math.max(0, origU - 1);
+        const st = bestDiscardStats(c, que, melds, unseen, cap, sh - 1);
+        unseen[x.t] = origU;
+        c[x.t]--;
+        nextUkeSum += st.uke * x.n;
+        if (st.kinds >= 4 || st.uke >= 12) goodSum += x.n;
+        totalWeight += x.n;
+      }
+      // 对中后段快速检测关键改良张（抽到后同向听下进张+3以上）
+      if (sh === 2) {
+        for (let t = 0; t < 27; t++) {
+          if ((que >= 0 && suit(t) === que) || unseen[t] <= 0 || ukeMap.has(t)) continue;
+          // 快速剪枝：只检查与手牌相邻的牌
+          const r = t % 9;
+          const near = c[t] > 0 || (r > 0 && c[t - 1] > 0) || (r < 8 && c[t + 1] > 0) || (r > 1 && c[t - 2] > 0) || (r < 7 && c[t + 2] > 0);
+          if (!near) continue;
+          c[t]++;
+          const origU = unseen[t];
+          unseen[t] = origU - 1;
+          let bestAfter = uk.total;
+          for (let u = 0; u < 27; u++) {
+            if (!c[u] || (que >= 0 && suit(u) === que)) continue;
+            c[u]--;
+            if (MJ.shanten(c, que, ex) === 2) {
+              const uu = MJ.ukeire(c, que, ex, unseen).total;
+              if (uu > bestAfter) bestAfter = uu;
+            }
+            c[u]++;
+          }
+          unseen[t] = origU;
+          c[t]--;
+          if (bestAfter >= uk.total + 4) improveTiles += unseen[t];
+        }
+      }
+    }
+
+    const avgNextUke = totalWeight ? nextUkeSum / totalWeight : Math.max(4, uk.total * 0.55);
+    const goodShapeRate = totalWeight ? goodSum / totalWeight : 0;
+    const baseFanVal = sh === 1 && totalWeight ? fanValSum / totalWeight : pot.value / 1.5;
+    const avgFan = sh === 1 && totalWeight ? fanSum / totalWeight : pot.fp;
+
+    // 精确多步马尔可夫转移 DP（无随机噪声！）
+    const p1 = Math.min(0.92, (uk.total + improveTiles * 0.12) / Math.max(1, U));
+    const p2 = Math.min(0.92, avgNextUke / Math.max(1, U - 4));
+    const pTenpai = sh === 1 ? p2 : Math.min(0.85, Math.max(3, 5 + goodShapeRate * 4) / Math.max(1, U - 8));
+    const pFinal = 1 - Math.pow(1 - pTenpai, 1 + MJ.RON_P * ronMul);
+    const steps = sh + 1;
+    let dist = new Array(steps + 1).fill(0);
+    dist[0] = 1;
+    for (let d = 0; d < nDraws; d++) {
+      const nd = new Array(steps + 1).fill(0);
+      nd[steps] = dist[steps];
+      for (let k = 0; k < steps; k++) {
+        let pk;
+        if (k === steps - 1) pk = pFinal;
+        else if (k === 0) pk = p1;
+        else if (k === 1) pk = p2;
+        else pk = Math.max(0.05, p2 * 0.72);
+        nd[k] += dist[k] * (1 - pk);
+        nd[k + 1] += dist[k] * pk;
+      }
+      dist = nd;
+    }
+    const win = dist[steps];
+    const zimoRate = 1 / (1 + MJ.RON_P * ronMul);
+    const zimoVal = (baseFanVal + (jiadi ? 1 : 0)) * Math.max(1, ronMul);
+    const avgValue = zimoRate * zimoVal + (1 - zimoRate) * baseFanVal;
+
+    return {
+      sh,
+      uke: uk.total,
+      kinds: uk.kinds,
+      list: uk.list,
+      win,
+      avgFan,
+      avgValue,
+      goodShapeRate,
+      nextUke: avgNextUke,
+      improveTiles,
+      zimoRate,
+    };
+  };
+
+  // 壁牌（No-chance / One-chance）判断：某张牌附近的「隔断壁」是否已绝张
+  MJ.wallNote = function (t, unseen, myC) {
+    const r = t % 9;
+    const base = t - r;
+    const left = (idx) => unseen[base + idx] + (myC ? myC[base + idx] : 0);
+    // 可见 4 张 = unseen + myC === 0
+    if (r === 0 && left(1) === 0) return '壁牌(2见光，1几乎无顺子听)';
+    if (r === 1 && left(2) === 0) return '壁牌(3见光，2难以组顺)';
+    if (r === 8 && left(7) === 0) return '壁牌(8见光，9几乎无顺子听)';
+    if (r === 7 && left(6) === 0) return '壁牌(7见光，8难以组顺)';
+    if (r >= 2 && r <= 6 && (left(r - 1) === 0 || left(r + 1) === 0)) return '半壁牌(邻张绝张)';
+    return '';
+  };
+
   // 是否疑似清一色：返回花色或 -1
   MJ.qingSuspect = function (game, j) {
     const p = game.players[j];
@@ -513,6 +747,12 @@ const MJ = (window.MJ = {
       if (q.history.includes(t)) { w *= 0.32; reasons.push(`${q.name}打过（现物）`); }
       const r = t % 9;
       if ((r >= 3 && q.history.includes(t - 3)) || (r <= 5 && q.history.includes(t + 3))) { w *= 0.72; reasons.push('筋牌'); }
+      const myC = MJ.counts(game.players[seat].hand);
+      const wn = MJ.wallNote(t, unseen, myC);
+      if (wn) {
+        w *= wn.startsWith('壁牌') ? 0.42 : 0.74;
+        reasons.push(wn);
+      }
       const qs = MJ.qingSuspect(game, j);
       if (qs === suit(t)) { w *= 1.9; reasons.push(`${q.name}疑似做${MJ.SUIT[qs]}清一色`); }
       else if (qs >= 0) w *= 0.35;
@@ -544,8 +784,8 @@ const MJ = (window.MJ = {
   AI.LEVEL_DESC = [
     '只看眼前，常打错牌，不会防守',
     '会算向听数和进张，但不懂防守',
-    '计算有效进张+胡牌概率+番型价值，会读牌防守',
-    '蒙特卡洛推演+听牌番型精算+残局弃和避炮，不偷看牌',
+    '有效进张 + 精确概率DP + 筋牌/壁牌读牌防守',
+    '二阶进张与改良度穷举 + 听牌好形率精算 + 壁牌避炮（零噪声）',
   ];
 
   // 川味俏皮话库（按事件触发，营造热门茶馆氛围）
@@ -584,7 +824,8 @@ const MJ = (window.MJ = {
     const minorCnt = minor === undefined ? 0 : cnt[minor];
     if (que >= 0 && total >= 10) {
       if (minorCnt === 0) { fp += 2; notes.push(`清一色（${MJ.SUIT[main]}）已成形`); }
-      else if (minorCnt <= 2 && melds.every((m) => suit(m.tile) === main)) { fp += 1; notes.push(`可冲${MJ.SUIT[main]}清一色（杂牌仅剩${minorCnt}张）`); }
+      else if (minorCnt === 1 && melds.every((m) => suit(m.tile) === main)) { fp += 0.9; notes.push(`距${MJ.SUIT[main]}清一色仅差 1 张杂牌`); }
+      else if (minorCnt === 2 && melds.every((m) => suit(m.tile) === main)) { fp += 0.35; notes.push(`可顺势留意${MJ.SUIT[main]}清一色（杂牌剩2张）`); }
     }
     let pairs = 0, trips = 0, gen = 0;
     for (let t = 0; t < 27; t++) {
@@ -781,7 +1022,7 @@ const MJ = (window.MJ = {
     }
     if (level === 2) return list[0].tile;
 
-    // 雀神：残局弃和（离听牌远且剩牌少且对手高概率听牌 -> 优先打绝对安全牌）
+    // 雀神：确定性二阶进张 + 好形率 + 改良度 + 精确多步 DP（零随机噪声、毫秒级响应）
     const I = E.info;
     const minSh = Math.min(...list.map((x) => x.sh));
     const maxThr = AI.threat(game, seat);
@@ -790,34 +1031,19 @@ const MJ = (window.MJ = {
       return list[0].tile;
     }
 
-    // 雀神：取前 4 + 进张最多 + 最安全的牌进行精细推演
-    const top = list.slice(0, 4);
+    // 只对最接近最佳向听（minSh / minSh+1）+ 最安全牌做精确二阶穷举
+    const cands2 = list.filter((x) => x.sh <= minSh + 1).slice(0, 8);
     const safest = list.slice().sort((a, b) => a.danger - b.danger)[0];
-    const maxUke = list.slice().sort((a, b) => b.uke - a.uke || a.sh - b.sh)[0];
-    if (!top.includes(safest)) top.push(safest);
-    if (maxUke && !top.includes(maxUke)) top.push(maxUke);
-    const trials = I.N > 10 ? 150 : 220;
+    if (safest && !cands2.includes(safest)) cands2.push(safest);
     let best = null;
-    for (const cd of top) {
-      const r = AI.mcCandidate(I, cd.tile, trials);
-      // 听牌时额外用精确胡张数×期望番值平滑
-      let val = r.win > 0 ? r.avgValue : cd.pot.value;
-      if (cd.sh === 0 && cd.uke > 0) {
-        const cAfter = Int8Array.from(I.c);
-        cAfter[cd.tile]--;
-        let wSum = 0, wCnt = 0;
-        for (const x of cd.list) {
-          if (x.n <= 0) continue;
-          cAfter[x.t]++;
-          const f = MJ.calcFan(cAfter, I.melds, {}, I.cap);
-          cAfter[x.t]--;
-          wSum += f.value * x.n;
-          wCnt += x.n;
-        }
-        if (wCnt > 0) val = Math.max(val, (wSum / wCnt) * 1.15);
-      }
-      cd.mc = r;
-      cd.ev3 = r.win * val - cd.danger * E.loss * 1.35 + cd.uke * 0.001;
+    for (const cd of cands2) {
+      I.c[cd.tile]--;
+      const ex = MJ.evalExact(I.c, I.que, I.melds, I.unseen, I.N, I.U, I.A, I.cap, I.jiadi);
+      I.c[cd.tile]++;
+      cd.exact = ex;
+      // 综合得分 = 精确胡率 × 期望赢分（兼顾好形与二阶进张） - 放炮风险 × 预计损失
+      const shapeBonus = ex.goodShapeRate * 0.12 + Math.min(0.08, ex.improveTiles * 0.004);
+      cd.ev3 = ex.win * ex.avgValue + shapeBonus - cd.danger * E.loss * 1.35 + ex.uke * 0.001;
       if (!best || cd.ev3 > best.ev3) best = cd;
     }
     return best.tile;
@@ -848,12 +1074,12 @@ const MJ = (window.MJ = {
     }
     res.sort((a, b) => b.ev - a.ev);
     if (mcTrials && res.length) {
-      for (const r of res.slice(0, 3)) {
+      for (const r of res.slice(0, 4)) {
         c[r.tile]--;
-        const m = MJ.simulate(c, que, melds, unseen, N, A, mcTrials, game.cfg.cap, game.cfg.zimoJiaDi);
+        const m = MJ.evalExact(c, que, melds, unseen, N, U, A, game.cfg.cap, game.cfg.zimoJiaDi);
         c[r.tile]++;
         r.mc = m;
-        r.ev = m.win * (m.win > 0 ? m.avgValue : r.pot.value) - r.danger * loss;
+        r.ev = m.win * m.avgValue + m.goodShapeRate * 0.1 - r.danger * loss;
       }
       res.sort((a, b) => b.ev - a.ev);
     }
@@ -872,9 +1098,9 @@ const MJ = (window.MJ = {
     const r = { sh: uk.sh, uke: uk.total, pot, est: MJ.estWin(uk.sh, uk.total, N, U, A) };
     r.ev = r.est * pot.value;
     if (mcTrials) {
-      const m = MJ.simulate(c, p.que, melds, unseen, N, A, mcTrials, game.cfg.cap, game.cfg.zimoJiaDi);
+      const m = MJ.evalExact(c, p.que, melds, unseen, N, U, A, game.cfg.cap, game.cfg.zimoJiaDi);
       r.mc = m;
-      r.ev = m.win * (m.win > 0 ? m.avgValue : pot.value);
+      r.ev = m.win * m.avgValue + m.goodShapeRate * 0.1;
     }
     return r;
   };

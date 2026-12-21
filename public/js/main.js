@@ -26,40 +26,142 @@
   document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { MJ.Audio.button(); setMode(b.dataset.mode); }));
 
   // ===== 账号栏渲染 =====
+  const LAST_ROOM_KEY = 'scmj_last_room';
+  function saveLastRoom(code) {
+    try {
+      if (code) localStorage.setItem(LAST_ROOM_KEY, JSON.stringify({ code, ts: Date.now() }));
+      else localStorage.removeItem(LAST_ROOM_KEY);
+    } catch {}
+  }
+  function renderRejoinBar() {
+    const rb = $('#rejoinBar');
+    if (!rb) return;
+    if (!MJ.Auth.onlineAvailable || !MJ.Auth.user || (game && game.isOnline)) { rb.style.display = 'none'; return; }
+    try {
+      const d = JSON.parse(localStorage.getItem(LAST_ROOM_KEY) || 'null');
+      if (d && d.code && /^\d{4}$/.test(d.code) && Date.now() - (d.ts || 0) < 3 * 3600 * 1000) {
+        rb.style.display = 'flex';
+        rb.innerHTML = `<span>🀄 上次好友房 <b>${esc(d.code)}</b> 还在进行中</span><div><button class="ab-sm gold" id="rjGo">回到牌桌</button><button class="ab-sm" id="rjDrop">忽略</button></div>`;
+        $('#rjGo').onclick = () => { MJ.Audio.button(); joinOnlineRoom(d.code); };
+        $('#rjDrop').onclick = () => { saveLastRoom(null); renderRejoinBar(); };
+        return;
+      }
+    } catch {}
+    rb.style.display = 'none';
+  }
+
   function renderAcctBar() {
     const bar = $('#acctBar');
     if (!MJ.Auth.onlineAvailable) {
       bar.innerHTML = `<span class="acct-off">单机模式 · 积分存于本地</span>`;
+      renderRejoinBar();
       return;
     }
     const u = MJ.Auth.user;
     if (!u) {
       bar.innerHTML = `
-        <span class="acct-off">未登录（登录后可联机 & 跨设备存战绩）</span>
+        <span class="acct-off">未登录（登录后可联机 & 语音开黑）</span>
         <div class="acct-btns">
           <button class="ab-sm" id="abBoard">🏆 榜单</button>
           <button class="ab-sm gold" id="abLogin">登录 / 注册</button>
         </div>`;
-      $('#abLogin').onclick = () => openAuth('login');
+      $('#abLogin').onclick = () => openAuth(loadSavedCred() ? 'login' : 'register');
       $('#abBoard').onclick = () => openBoard('rank');
+      renderRejoinBar();
       return;
     }
     const rate = u.games ? Math.round((u.wins / u.games) * 100) : 0;
     bar.innerHTML = `
-      <div class="acct-me">
+      <div class="acct-me" id="abProf" title="点击修改头像/昵称/简介" style="cursor:pointer">
         <img src="${esc(u.avatar)}" onerror="this.remove()">
         <div class="acct-info">
-          <b>${esc(u.nickname)}</b>
-          <small>🪙 ${u.score} · ${u.games}局 · 胜率 ${rate}%</small>
+          <b>${esc(u.nickname)} <small class="edit-ico">✏️</small></b>
+          <small>${u.bio ? esc(u.bio) + ' · ' : ''}🪙 ${u.score} · ${u.games}局 · 胜率 ${rate}%</small>
         </div>
       </div>
       <div class="acct-btns">
+        <button class="ab-sm" id="abEdit">资料</button>
         <button class="ab-sm" id="abBoard">🏆 榜单</button>
         <button class="ab-sm" id="abLogout">退出</button>
       </div>`;
+    $('#abProf').onclick = openProfile;
+    $('#abEdit').onclick = openProfile;
     $('#abBoard').onclick = () => openBoard('rank');
-    $('#abLogout').onclick = async () => { await MJ.Auth.logout(); renderAcctBar(); };
+    $('#abLogout').onclick = async () => { await MJ.Auth.logout(); saveLastRoom(null); renderAcctBar(); };
+    renderRejoinBar();
   }
+
+  // ===== 个人资料编辑（上传头像压缩 / 改昵称 / 改简介） =====
+  let profAvatar = 'assets/avatar_player.jpg';
+  function openProfile() {
+    const u = MJ.Auth.user;
+    if (!u) { openAuth('login'); return; }
+    profAvatar = u.avatar || 'assets/avatar_player.jpg';
+    $('#pAvPreview').src = profAvatar;
+    $('#pNick').value = u.nickname || '';
+    $('#pBio').value = u.bio || '';
+    $('#profErr').textContent = '';
+    document.querySelectorAll('#pAvPick img').forEach((x) => x.classList.toggle('on', x.dataset.av === profAvatar));
+    $('#profileModal').classList.add('show');
+  }
+  $('#profClose').onclick = () => $('#profileModal').classList.remove('show');
+  $('#profileModal').onclick = (e) => { if (e.target.id === 'profileModal') $('#profileModal').classList.remove('show'); };
+  document.querySelectorAll('#pAvPick img').forEach((img) => {
+    img.onclick = () => {
+      profAvatar = img.dataset.av;
+      $('#pAvPreview').src = profAvatar;
+      document.querySelectorAll('#pAvPick img').forEach((x) => x.classList.toggle('on', x === img));
+    };
+  });
+  $('#pAvFile').onchange = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        let url = canvas.toDataURL('image/jpeg', 0.78);
+        if (url.length > 60000) url = canvas.toDataURL('image/jpeg', 0.55);
+        profAvatar = url;
+        $('#pAvPreview').src = url;
+        document.querySelectorAll('#pAvPick img').forEach((x) => x.classList.remove('on'));
+      };
+      img.onerror = () => { $('#profErr').textContent = '图片读取失败，请换一张'; };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+  $('#profForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const errEl = $('#profErr');
+    const btn = $('#profSave');
+    errEl.textContent = '';
+    btn.disabled = true;
+    try {
+      const u = await MJ.Auth.updateProfile({
+        nickname: $('#pNick').value.trim(),
+        bio: $('#pBio').value.trim(),
+        avatar: profAvatar,
+      });
+      if (game && game.isOnline) game.syncProfile(u);
+      else if (game) { game.players[0].name = u.nickname; game.players[0].avatar = u.avatar; ui.renderAvatars(); }
+      $('#profileModal').classList.remove('show');
+      renderAcctBar();
+      ui.toast && ui.toast('资料已保存！');
+    } catch (err) {
+      errEl.textContent = err.message || '保存失败';
+    } finally {
+      btn.disabled = false;
+    }
+  };
 
   // ===== 登录 / 注册弹窗 =====
   const CRED_KEY = 'scmj_saved_cred';
@@ -114,6 +216,40 @@
       document.querySelectorAll('#aAvPick img').forEach((x) => x.classList.toggle('on', x === img));
     };
   });
+  $('#btnQuickReg').onclick = async () => {
+    const btn = $('#btnQuickReg');
+    const errEl = $('#authErr');
+    errEl.textContent = '';
+    btn.disabled = true;
+    const prefix = ['牌友', '川娃', '雀神', '火锅', '熊猫', '茶客'][(Math.random() * 6) | 0];
+    const avs = ['assets/avatar_player.jpg', 'assets/avatar_girl.jpg', 'assets/avatar_uncle.jpg', 'assets/avatar_panda.jpg'];
+    try {
+      let created = null, uname = '', pwd = '';
+      for (let t = 0; t < 4 && !created; t++) {
+        uname = prefix + (1000 + ((Math.random() * 9000) | 0));
+        pwd = String(1000 + ((Math.random() * 9000) | 0));
+        try {
+          created = await MJ.Auth.register({ username: uname, password: pwd, nickname: uname, avatar: avs[(Math.random() * avs.length) | 0] });
+        } catch (err) {
+          if (!/已/.test(err.message || '')) throw err;
+        }
+      }
+      if (!created) throw new Error('生成失败，请重试');
+      saveCred(uname, pwd, true);
+      $('#authModal').classList.remove('show');
+      renderAcctBar();
+      alert(`已为你一键创建账号！\n账号：${uname}\n密码：${pwd}\n（已自动记住在本机，以后直接点开即玩）`);
+      const code = pendingRoomAfterAuth;
+      pendingRoomAfterAuth = null;
+      if (code === '__CREATE__') createAndJoinRoom();
+      else if (code) joinOnlineRoom(code);
+    } catch (err) {
+      errEl.textContent = err.message || '创建失败';
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
   $('#authForm').onsubmit = async (e) => {
     e.preventDefault();
     const errEl = $('#authErr');
@@ -162,7 +298,7 @@
         body.innerHTML = `<table class="btab"><tr><th>#</th><th>牌友</th><th>积分</th><th>局数</th><th>胜率</th><th>最高番</th></tr>` +
           list.map((u, i) => {
             const rate = u.games ? Math.round((u.wins / u.games) * 100) : 0;
-            return `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td><img class="mini-av" src="${esc(u.avatar)}" onerror="this.remove()">${esc(u.nickname)}</td><td class="${u.score >= 0 ? 'gold' : 'red'}">${u.score > 0 ? '+' : ''}${u.score}</td><td>${u.games}</td><td>${rate}%</td><td>${u.bestFan}番</td></tr>`;
+            return `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td><img class="mini-av" src="${esc(u.avatar)}" onerror="this.remove()"><span>${esc(u.nickname)}${u.bio ? `<small class="lb-bio">${esc(u.bio)}</small>` : ''}</span></td><td class="${u.score >= 0 ? 'gold' : 'red'}">${u.score > 0 ? '+' : ''}${u.score}</td><td>${u.games}</td><td>${rate}%</td><td>${u.bestFan}番</td></tr>`;
           }).join('') + `</table>`;
       } else {
         if (!MJ.Auth.user) { body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">请先登录后查看我的战绩</div>'; return; }
@@ -237,6 +373,13 @@
     set('auto', !!(game && game.auto));
     set('sfx', MJ.Audio.sfxOn);
     set('music', MJ.Audio.musicOn);
+    const micBtn = $('#topMic');
+    if (micBtn) {
+      micBtn.style.display = game && game.isOnline ? '' : 'none';
+      const micOn = !!(game && game.voice && game.voice.micOn);
+      micBtn.classList.toggle('on', micOn);
+      micBtn.textContent = micOn ? '🎤 已开麦' : '🎤 闭麦';
+    }
     ui.hintOpen = showPanel;
     ui.fit();
   }
@@ -328,9 +471,18 @@
     MJ.Audio.voiceOn = cfg.voice;
     MJ.Audio.setMusic(cfg.music);
     if (game) game.abort();
+    saveLastRoom(code);
     history.replaceState(null, '', `?room=${code}`);
     game = new MJ.OnlineGame(code, ui, {
       getHint: () => cfg.hint,
+      onVoiceState: (micOn) => {
+        const rmMic = $('#rmMic');
+        if (rmMic) {
+          rmMic.textContent = micOn ? '🎤 已开麦' : '🎤 开麦';
+          rmMic.classList.toggle('mic-on', micOn);
+        }
+        syncTop();
+      },
       onHintAllowed: (allowed) => {
         if (!allowed && ui.hintOpen) { ui.hintOpen = false; ui.fit(); ui.$hintBody.innerHTML = '<div class="sec"><p>本房间已由房主关闭 <b>AI 提示器</b>（公平竞技模式）。</p></div>'; }
         else if (allowed && ui.hintOpen !== cfg.hint) { ui.hintOpen = cfg.hint; ui.fit(); }
@@ -363,7 +515,7 @@
         }
       },
       onStatus: (msg) => ui.toast && ui.toast(msg),
-      onError: (msg) => { alert(msg); toLobby(); },
+      onError: (msg) => { alert(msg); toLobby(true); },
       onAuthUpdate: () => renderAcctBar(),
     });
     ui.attach(game);
@@ -391,26 +543,42 @@
     };
   });
   $('#rmStart').onclick = () => { MJ.Audio.button(); if (game && game.isOnline) game.startGame(); };
+  $('#rmMic').onclick = async () => {
+    if (!game || !game.isOnline) return;
+    if (game.voice) game.voice.unlockAudio();
+    const on = await game.toggleMic();
+    $('#rmMic').textContent = on ? '🎤 已开麦' : '🎤 开麦';
+    $('#rmMic').classList.toggle('mic-on', on);
+  };
   $('#rmLeave').onclick = () => {
     MJ.Audio.button();
     $('#roomModal').classList.remove('show');
-    if (game && game.isOnline) game.leave();
+    if (game && game.isOnline) game.leave(true);
+    saveLastRoom(null);
     game = null;
     history.replaceState(null, '', location.pathname);
+    renderAcctBar();
   };
 
-  function toLobby() {
+  function toLobby(permanent = true) {
     if (game) {
-      if (game.isOnline) game.leave();
-      else game.abort();
+      if (game.isOnline) {
+        game.leave(permanent);
+        if (permanent) saveLastRoom(null);
+      } else game.abort();
     }
     game = null;
+    $('#exitModal').classList.remove('show');
     $('#roomModal').classList.remove('show');
     $('#modal').classList.remove('show');
     $('#lobby').classList.add('show');
-    history.replaceState(null, '', location.pathname);
+    if (permanent) history.replaceState(null, '', location.pathname);
+    syncTop();
     renderAcctBar();
   }
+  $('#exStay').onclick = () => $('#exitModal').classList.remove('show');
+  $('#exTemp').onclick = () => toLobby(false);
+  $('#exPerm').onclick = () => toLobby(true);
 
   $('#btnStart').onclick = () => { MJ.Audio.init(); MJ.Audio.button(); startSolo(); };
   $('#btnReset').onclick = () => { localStorage.removeItem('scmj_scores'); alert('本地单机积分已清零'); };
@@ -431,8 +599,16 @@
     MJ.Audio.init();
     MJ.Audio.button();
     const k = b.dataset.top;
-    if (k === 'lobby') { if (confirm('确定退出本局返回大厅？')) toLobby(); }
-    else if (k === 'hint') {
+    if (k === 'lobby') {
+      if (game && game.isOnline && game.phase !== 'lobby' && game.phase !== 'end') {
+        $('#exitModal').classList.add('show');
+      } else if (confirm('确定退出本局返回大厅？')) toLobby(true);
+    } else if (k === 'mic') {
+      if (game && game.isOnline) {
+        if (game.voice) game.voice.unlockAudio();
+        game.toggleMic().then(() => syncTop());
+      }
+    } else if (k === 'hint') {
       if (game && game.isOnline && game.state && game.state.cfg && game.state.cfg.allowHint === false) {
         ui.toast && ui.toast('房主已关闭本房间 AI 提示器（公平局）');
         return;
