@@ -161,7 +161,7 @@ button { font-family: inherit; }
 #hint { width: 380px; flex: none; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: linear-gradient(180deg, #13281e, #0b1812); border-left: 2px solid #c9a24d; font-size: 13.5px; line-height: 1.65; color: #e8efe9; }
 body.hint-closed #hint { display: none; }
 .htabs { display: none; }
-@media (max-width: 960px) {
+@media (max-width: 960px) and (orientation: portrait) {
   #app { flex-direction: column; }
   #stageWrap { flex: none; width: 100%; height: min(56.25vw, 52dvh); background: #0a3d26; }
   body.hint-closed #stageWrap { flex: 1; height: auto; }
@@ -177,6 +177,7 @@ body.hint-closed #hint { display: none; }
   #hintLog { display: none; flex: 1; height: auto; min-height: 0; -webkit-overflow-scrolling: touch; padding: 6px 10px; }
   #hint.tab-log #hintBody { display: none; }
   #hint.tab-log #hintLog { display: block; }
+  #rotateHint { display: block; }
 }
 .hhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: linear-gradient(90deg, #5a3d0a, #2a2108); border-bottom: 1px solid #c9a24d; }
 .hhead span { font: bold 18px "STKaiti", "KaiTi", serif; color: #ffe08a; }
@@ -414,3 +415,73 @@ select { background: #2b1a10; color: #ffe08a; border: 1px solid #c9a24d; border-
 .f-check { display: flex; align-items: center; gap: 7px; margin: 4px 0 8px; font-size: 13px; color: #e2d4b4; cursor: pointer; }
 .f-check input { accent-color: #f5a623; width: 16px; height: 16px; flex: none; }
 .f-check small { color: #b7a682; font-size: 11px; }
+
+/* ===== 横屏手机全屏适配 + 竖屏提示 + 跳过登录按钮 ===== */
+#rotateHint { display: none; position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(0,0,0,.62); border: 1px solid rgba(255,214,90,.5); color: #ffe48a; font-size: 20px; padding: 4px 16px; border-radius: 20px; z-index: 48; pointer-events: none; white-space: nowrap; }
+.auth-skip { display: block; width: 100%; margin-top: 10px; background: none; border: none; color: #c9b98a; font-size: 13px; cursor: pointer; text-decoration: underline; padding: 4px; }
+.auth-skip:hover { color: #ffe48a; }
+
+/* 手机横屏：满屏大牌桌 + 右侧滑出式 AI 提示抽屉 + 紧凑大厅/登录弹窗 */
+@media (orientation: landscape) and (max-height: 560px) {
+  #app {
+    flex-direction: row;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  #stageWrap { flex: 1; width: auto; height: 100dvh; }
+  #rotateHint { display: none !important; }
+  #hint {
+    position: fixed;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: min(330px, 46vw);
+    height: 100dvh;
+    z-index: 95;
+    box-shadow: -8px 0 28px rgba(0,0,0,.68);
+  }
+  .hhead { padding: 7px 10px; gap: 6px; }
+  .hhead span { font-size: 14px; white-space: nowrap; }
+  .htabs { display: flex; background: rgba(0,0,0,.32); border-bottom: 1px solid #2c4537; flex: none; }
+  .htabs button { flex: 1; border: none; background: transparent; color: #9fb5a8; font-size: 12px; padding: 5px 0; cursor: pointer; font-weight: bold; }
+  .htabs button.on { color: #ffe08a; background: rgba(255,214,90,.12); box-shadow: inset 0 -2px 0 #f5a623; }
+  .hlog-t { display: none; }
+  #hintBody { -webkit-overflow-scrolling: touch; padding: 6px 10px; font-size: 12.5px; }
+  #hintLog { display: none; flex: 1; height: auto; min-height: 0; -webkit-overflow-scrolling: touch; padding: 6px 10px; }
+  #hint.tab-log #hintBody { display: none; }
+  #hint.tab-log #hintLog { display: block; }
+
+  /* 横屏大厅与弹窗紧凑化 */
+  .lb-card { width: min(760px, 92vw); max-height: 94dvh; padding: 10px 18px 12px; border-radius: 18px; }
+  .acct-bar { padding: 4px 8px; margin-bottom: 4px; font-size: 11.5px; }
+  .acct-me img { width: 26px; height: 26px; }
+  .logo { margin-bottom: 2px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .logo span { font-size: 32px; letter-spacing: 3px; }
+  .logo em { font-size: 13px; letter-spacing: 4px; padding: 2px 10px 2px 14px; }
+  .mode-tabs { margin: 4px 0 6px; }
+  .mode-tabs button { padding: 5px 8px; font-size: 13px; }
+  .lb-sec { margin: 6px 0; padding: 7px 10px; }
+  .lb-t { font-size: 12.5px; margin-bottom: 4px; }
+  .presets button { padding: 5px 4px; font-size: 12.5px; }
+  .opps { margin-top: 6px; gap: 6px; }
+  .opp { padding: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .opp img { width: 32px; height: 32px; margin: 0; border-radius: 8px; }
+  .opp span { margin: 0; font-size: 12px; }
+  .opp select { font-size: 12px; padding: 2px 4px; }
+  .lvdesc { margin-top: 4px; font-size: 11px; line-height: 1.4; }
+  .lb-sec.grid { grid-template-columns: repeat(4, 1fr); gap: 4px 8px; font-size: 12px; }
+  .lb-btns { margin-top: 4px; gap: 10px; }
+  .pill { padding: 6px 16px; font-size: 14px; }
+  .pill.big { padding: 7px 28px; font-size: 16px; }
+
+  .rules-card { max-height: 94dvh; padding: 12px 18px; }
+  .auth-card { width: min(440px, 86vw); }
+  .auth-tabs { margin: 2px 0 8px; }
+  .f-row { margin-bottom: 6px; font-size: 12px; }
+  .f-row input { padding: 6px 10px; font-size: 13px; }
+  .av-pick img { width: 36px; height: 36px; }
+  .room-card { width: min(560px, 90vw); }
+  .rm-seats { grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
+  .rm-seat { padding: 6px 4px; }
+  .rm-seat img { width: 36px; height: 36px; }
+}

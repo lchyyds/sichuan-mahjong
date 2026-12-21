@@ -36,6 +36,7 @@
       this.$tenpai = $('#tenpaiPop');
       this.bind();
       window.addEventListener('resize', () => this.fit());
+      window.addEventListener('orientationchange', () => setTimeout(() => this.fit(), 120));
       this.fit();
     }
     attach(game) { this.game = game; this.logs = []; this.$hintLog.innerHTML = ''; this.reveal = false; }

@@ -197,7 +197,16 @@ assert.equal(rXss.status, 201);
 const dXss = await rXss.json();
 assert(!/[<>]/.test(dXss.user.nickname), `XSS chars should be stripped from nickname, got ${dXss.user.nickname}`);
 
-console.log("✅ Auth + D1 SQLite schema + XSS sanitization + leaderboard + solo record tests passed!");
+// Simple/casual 1-char username & password allowed
+const rSimple = await handleRegister(
+  makeReq("/api/auth/register", "POST", { username: "王!", password: "1" }),
+  env
+);
+assert.equal(rSimple.status, 201);
+const dSimple = await rSimple.json();
+assert.equal(dSimple.user.nickname, "王!");
+
+console.log("✅ Auth + D1 SQLite schema + XSS sanitization + simple creds + leaderboard + solo record tests passed!");
 
 // ===== 2. Durable Object MahjongRoom authoritative simulation =====
 const { MahjongRoom } = await import("../src/room.js");

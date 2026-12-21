@@ -30,6 +30,7 @@
         <button data-top="music" class="on" title="背景音乐">🎵</button>
         <button data-top="rules" title="规则与番型">📖</button>
       </div>
+      <div id="rotateHint">🔄 横屏游玩牌面更大更爽</div>
       <div id="chatPop"></div>
       <div id="modal"></div>
     </div>
@@ -126,11 +127,11 @@
       <button data-at="register">注册新号</button>
     </div>
     <form id="authForm" autocomplete="on">
-      <label class="f-row"><span>用户名</span><input id="aUser" name="username" type="text" autocomplete="username" placeholder="2~20位（支持中文/字母/数字）" required maxlength="20"></label>
-      <label class="f-row"><span>密码</span><input id="aPass" name="password" type="password" autocomplete="current-password" placeholder="至少 6 位" required minlength="6" maxlength="64"></label>
+      <label class="f-row"><span>用户名</span><input id="aUser" name="username" type="text" autocomplete="username" placeholder="随便起名，中文/字母/数字/符号都行" required minlength="1" maxlength="32"></label>
+      <label class="f-row"><span>密码</span><input id="aPass" name="password" type="password" autocomplete="current-password" placeholder="简单好记就行，1位起" required minlength="1" maxlength="64"></label>
       <label class="f-check"><input id="aRemember" type="checkbox" checked> <span>记住账号和密码 <small>（仅存本机浏览器，公用设备请勿勾选）</small></span></label>
       <div id="regExtra" style="display:none">
-        <label class="f-row"><span>游戏昵称</span><input id="aNick" type="text" placeholder="牌桌上显示的名字（选填）" maxlength="16"></label>
+        <label class="f-row"><span>游戏昵称</span><input id="aNick" type="text" placeholder="不填就默认用用户名" maxlength="16"></label>
         <div class="f-row"><span>选择头像</span>
           <div class="av-pick" id="aAvPick">
             <img src="assets/avatar_player.jpg" data-av="assets/avatar_player.jpg" class="on">
@@ -142,6 +143,7 @@
       </div>
       <div id="authErr" class="auth-err"></div>
       <button type="submit" class="pill big" id="authSubmit" style="width:100%;margin-top:8px">登 录</button>
+      <button type="button" class="auth-skip" id="authSkip">暂不登录，先逛逛大厅</button>
     </form>
   </div>
 </div>

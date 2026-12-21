@@ -106,6 +106,7 @@
   };
   document.querySelectorAll('[data-at]').forEach((b) => (b.onclick = () => openAuth(b.dataset.at)));
   $('#authClose').onclick = () => { pendingRoomAfterAuth = null; $('#authModal').classList.remove('show'); };
+  $('#authSkip').onclick = () => { pendingRoomAfterAuth = null; $('#authModal').classList.remove('show'); };
   $('#authModal').onclick = (e) => { if (e.target.id === 'authModal') { pendingRoomAfterAuth = null; $('#authModal').classList.remove('show'); } };
   document.querySelectorAll('#aAvPick img').forEach((img) => {
     img.onclick = () => {
@@ -225,15 +226,22 @@
     localStorage.setItem('scmj_cfg', JSON.stringify(cfg));
   }
 
+  const isCompactLandscape = () => window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
+  let drawerOpen = false;
+
   function syncTop() {
     const set = (k, on) => document.querySelector(`[data-top="${k}"]`).classList.toggle('on', on);
-    set('hint', cfg.hint);
+    const compact = isCompactLandscape();
+    const showPanel = compact ? drawerOpen : cfg.hint;
+    set('hint', compact ? drawerOpen : cfg.hint);
     set('auto', !!(game && game.auto));
     set('sfx', MJ.Audio.sfxOn);
     set('music', MJ.Audio.musicOn);
-    ui.hintOpen = cfg.hint;
+    ui.hintOpen = showPanel;
     ui.fit();
   }
+  window.addEventListener('resize', () => { if (game) syncTop(); });
+  window.addEventListener('orientationchange', () => setTimeout(() => { if (game) syncTop(); else ui.fit(); }, 150));
 
   // ===== 单机启动 =====
   async function startSolo() {
@@ -242,6 +250,7 @@
     MJ.Audio.voiceOn = cfg.voice;
     MJ.Audio.setMusic(cfg.music);
     $('#lobby').classList.remove('show');
+    drawerOpen = false;
     game = new MJ.Game(cfg, ui);
     if (MJ.Auth.user) {
       game.players[0].name = MJ.Auth.user.nickname;
@@ -335,6 +344,7 @@
         $('#roomModal').classList.remove('show');
         $('#lobby').classList.remove('show');
         $('#modal').classList.remove('show');
+        drawerOpen = false;
         ui.attach(game);
         syncTop();
       },
@@ -408,7 +418,12 @@
   $('#btnRules2').onclick = () => $('#rules').classList.add('show');
   $('#rulesClose').onclick = () => $('#rules').classList.remove('show');
   $('#rules').onclick = (e) => { if (e.target.id === 'rules') $('#rules').classList.remove('show'); };
-  $('#hintClose').onclick = () => { cfg.hint = false; syncTop(); if (game) ui.render(); };
+  $('#hintClose').onclick = () => {
+    if (isCompactLandscape()) drawerOpen = false;
+    else cfg.hint = false;
+    syncTop();
+    if (game) ui.render();
+  };
 
   $('#topbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-top]');
@@ -422,11 +437,16 @@
         ui.toast && ui.toast('房主已关闭本房间 AI 提示器（公平局）');
         return;
       }
-      cfg.hint = !cfg.hint;
-      if (game) game.cfg.hint = cfg.hint;
-      localStorage.setItem('scmj_cfg', JSON.stringify(cfg));
+      if (isCompactLandscape()) {
+        drawerOpen = !drawerOpen;
+        if (drawerOpen) { cfg.hint = true; if (game) game.cfg.hint = true; }
+      } else {
+        cfg.hint = !cfg.hint;
+        if (game) game.cfg.hint = cfg.hint;
+        localStorage.setItem('scmj_cfg', JSON.stringify(cfg));
+      }
       syncTop();
-      if (game) { ui.render(); if (cfg.hint && game.pending && !game.auto) ui.runAdvisor(game.pending); }
+      if (game) { ui.render(); if (ui.hintOpen && game.pending && !game.auto) ui.runAdvisor(game.pending); }
     } else if (k === 'auto') {
       if (game) { game.setAuto(!game.auto); ui.render(); }
       syncTop();
@@ -466,8 +486,13 @@
       $('#joinCode').value = roomCode;
       if (MJ.Auth.onlineAvailable) {
         if (MJ.Auth.user) joinOnlineRoom(roomCode);
-        else { pendingRoomAfterAuth = roomCode; openAuth('login'); }
+        else { pendingRoomAfterAuth = roomCode; openAuth(loadSavedCred() ? 'login' : 'register'); }
       }
+      return;
+    }
+    // 首次进入且未登录：先引导注册/登录
+    if (MJ.Auth.onlineAvailable && !MJ.Auth.user) {
+      openAuth(loadSavedCred() ? 'login' : 'register');
     }
   });
   window.MJ_DEBUG = () => game;

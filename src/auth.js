@@ -170,11 +170,11 @@ export async function handleRegister(request, env) {
   if (!body) return json({ error: "请求格式错误" }, 400);
   const rawUser = cleanUsername(body.username);
   const password = String(body.password || "");
-  if (rawUser.length < 2 || rawUser.length > 20 || !/^[\u4e00-\u9fa5a-zA-Z0-9_]+$/.test(rawUser)) {
-    return json({ error: "用户名需 2~20 位，支持中文、字母、数字或下划线" }, 400);
+  if (rawUser.length < 1 || rawUser.length > 32) {
+    return json({ error: "用户名不能为空（最多 32 位，中英文/数字/符号都可以）" }, 400);
   }
-  if (password.length < 6 || password.length > 64) {
-    return json({ error: "密码长度需 6~64 位" }, 400);
+  if (password.length < 1 || password.length > 64) {
+    return json({ error: "密码不能为空（最多 64 位）" }, 400);
   }
   const usernameKey = rawUser.toLowerCase();
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(usernameKey).first();
