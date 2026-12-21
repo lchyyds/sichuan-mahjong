@@ -8,6 +8,7 @@ import * as entrypoint from "./src/index.js" with { type: "cf-worker" };
  *   npx cf d1 migrations apply sichuan-mahjong-db --dir migrations
  */
 export default defineConfig({
+  accountId: "ed39ce78f228214ca5b7fdc068f9ef6f",
   worker: {
     name: "sichuan-mahjong",
     entrypoint,
@@ -25,8 +26,7 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       DB: bindings.d1({
         name: "sichuan-mahjong-db",
-        // Local dev uses this ID with --local; replace with real UUID from `cf d1 create` before deploying
-        id: "00000000-0000-4000-8000-000000000001",
+        id: "a65c7de9-cf09-4750-ac7c-46e66e602d6a",
       }),
     },
   },
