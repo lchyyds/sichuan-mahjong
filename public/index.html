@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='4' width='52' height='56' rx='10' fill='%23fff8e7' stroke='%230e7a48' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23d62828' font-family='serif' font-weight='bold'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=3.6">
+<link rel="stylesheet" href="css/style.css?v=3.7">
 </head>
 <body>
 <div id="app">
@@ -59,16 +59,16 @@
 
 <div id="lobby" class="show">
   <div class="lb-bg"></div>
+  <div class="lb-top-row">
+    <div id="acctBar" class="acct-bar"></div>
+    <button type="button" class="sound-fab" id="btnLobbySound" title="声音与音乐设置">🔊 声音</button>
+  </div>
   <div class="lb-card">
-    <div class="lb-top-row">
-      <div id="acctBar" class="acct-bar"></div>
-      <button type="button" class="sound-fab" id="btnLobbySound" title="声音与音乐设置">🔊 声音</button>
-    </div>
     <div id="rejoinBar" class="rejoin-bar" style="display:none"></div>
-    <div class="logo"><span>四川麻将</span><em>血战到底</em></div>
+    <div class="logo"><span>四川麻将</span><em class="seal">血战到底</em></div>
     <div class="mode-tabs">
-      <button data-mode="solo" class="on">🤖 单机人机</button>
-      <button data-mode="online">🌐 联网好友房</button>
+      <button data-mode="solo" class="on">单机对局</button>
+      <button data-mode="online">好友开黑</button>
     </div>
     <div id="paneSolo">
       <div class="lb-sec">
@@ -103,27 +103,27 @@
         </div>
       </div>
       <div class="lb-btns">
-        <button class="pill ghost" id="btnRules">📖 规则番型</button>
+        <button class="pill ghost" id="btnRules">规则番型</button>
         <button class="pill ghost" id="btnReset">清零积分</button>
-        <button class="pill big" id="btnStart">开始游戏</button>
+        <button class="pill big" id="btnStart">开始对局</button>
       </div>
     </div>
     <div id="paneOnline" style="display:none">
       <div class="lb-sec online-box">
-        <div class="lb-t">好友开黑 · 缺人自动拉 AI 补位</div>
-        <p class="online-tip">创建房间生成 4 位房号或链接发给朋友；不够 4 个人也能直接开局，空位可自由指定 <b>新手 / 普通 / 高手 / 雀神</b> AI 陪打，掉线自动托管！</p>
+        <div class="lb-t">好友开黑 · 空位 AI 自动补位</div>
+        <p class="online-tip">创建房间生成 4 位房号或邀请链接，不够 4 人也能直接开局，支持实时语音开麦。</p>
         <div id="onlineWarn" class="online-warn" style="display:none"></div>
         <div class="room-create">
-          <button class="pill big" id="btnCreateRoom">🀄 创建好友房</button>
+          <button class="pill big" id="btnCreateRoom">创建好友房</button>
         </div>
         <div class="room-join">
-          <input id="joinCode" type="text" inputmode="numeric" maxlength="4" placeholder="输入 4 位房号">
+          <input id="joinCode" type="text" inputmode="numeric" maxlength="4" placeholder="4 位房号">
           <button class="pill" id="btnJoinRoom">加入房间</button>
         </div>
       </div>
       <div class="lb-btns">
-        <button class="pill ghost" id="btnRules2">📖 规则番型</button>
-        <button class="pill ghost" id="btnSound2">🔊 声音设置</button>
+        <button class="pill ghost" id="btnRules2">规则番型</button>
+        <button class="pill ghost" id="btnSound2">声音设置</button>
       </div>
     </div>
   </div>
