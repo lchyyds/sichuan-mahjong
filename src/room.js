@@ -97,11 +97,12 @@ function emptyRoom(code) {
   return {
     code,
     hostId: null,
-    cfg: { swap3: true, zimoJiaDi: true, cap: 4 },
+    cfg: { swap3: true, zimoJiaDi: true, cap: 4, allowHint: true },
     phase: "lobby", // lobby | swap | dingque | play | end
     subPhase: null, // self | respond | qiangGang
     roundNo: 0,
     savedRound: 0,
+    pendingSeq: 0,
     dealer: 0,
     turn: 0,
     wall: [],
@@ -263,11 +264,11 @@ export class MahjongRoom extends DurableObject {
     if (mySeat >= 0) {
       const me = r.players[mySeat];
       if (r.phase === "swap" && !r.swapPicks[mySeat]) {
-        pending = { kind: "swap3", data: {} };
+        pending = { kind: "swap3", data: {}, pid: `swap-${r.roundNo}-${mySeat}` };
       } else if (r.phase === "dingque" && r.quePicks[mySeat] === undefined) {
-        pending = { kind: "dingque", data: {} };
+        pending = { kind: "dingque", data: {}, pid: `que-${r.roundNo}-${mySeat}` };
       } else if (r.phase === "play" && r.subPhase === "self" && r.pendingSelf && r.pendingSelf.seat === mySeat && !me.won) {
-        pending = { kind: "self", data: r.pendingSelf };
+        pending = { kind: "self", data: r.pendingSelf, pid: `self-${r.pendingSelf.pid || r.pendingSeq}` };
       } else if (
         r.phase === "play" &&
         (r.subPhase === "respond" || r.subPhase === "qiangGang") &&
@@ -277,6 +278,7 @@ export class MahjongRoom extends DurableObject {
       ) {
         pending = {
           kind: "respond",
+          pid: `resp-${r.pendingResp.pid || r.pendingSeq}`,
           data: {
             tile: r.pendingResp.tile,
             from: r.pendingResp.from,
@@ -548,7 +550,7 @@ export class MahjongRoom extends DurableObject {
     }
     r.subPhase = "self";
     r.pendingResp = null;
-    r.pendingSelf = this.selfOptions(p, drawn);
+    r.pendingSelf = Object.assign({ pid: ++r.pendingSeq }, this.selfOptions(p, drawn));
     const delay = p.isAI || p.auto || !p.online ? AI_DELAY_MS : HUMAN_TIMEOUT_MS;
     await this.scheduleAlarm(delay);
   }
@@ -619,6 +621,7 @@ export class MahjongRoom extends DurableObject {
         r.subPhase = "qiangGang";
         r.pendingSelf = null;
         r.pendingResp = {
+          pid: ++r.pendingSeq,
           tile,
           from: seat,
           afterKong: false,
@@ -628,7 +631,7 @@ export class MahjongRoom extends DurableObject {
           opts: optsMap,
           decisions,
         };
-        await this.resolveResponsesIfReady();
+        await this.resolveResponsesIfReady(true);
         return true;
       }
       await this.completeBaGang(seat, tile);
@@ -676,6 +679,7 @@ export class MahjongRoom extends DurableObject {
       }
       r.subPhase = "respond";
       r.pendingResp = {
+        pid: ++r.pendingSeq,
         tile,
         from: seat,
         afterKong,
@@ -685,7 +689,7 @@ export class MahjongRoom extends DurableObject {
         opts: optsMap,
         decisions,
       };
-      await this.resolveResponsesIfReady();
+      await this.resolveResponsesIfReady(true);
       return true;
     }
     return false;
@@ -711,20 +715,29 @@ export class MahjongRoom extends DurableObject {
     await this.beginSelfTurn(seat, true);
   }
 
-  async resolveResponsesIfReady() {
+  async resolveResponsesIfReady(deferIfAllAI = false) {
     const r = this.room;
     const pr = r.pendingResp;
     if (!pr) return;
-    const allIn = pr.order.every((s) => !!pr.decisions[s]);
+    // Fast-track Ron: once every hu-eligible player has decided and at least one chose hu, don't wait on peng/gang-only players
+    const huSeats = pr.order.filter((s) => pr.opts[s].hu);
+    const allHuIn = huSeats.length > 0 && huSeats.every((s) => !!pr.decisions[s]);
+    const someoneHu = allHuIn && huSeats.some((s) => pr.decisions[s].type === "hu");
+    const allIn = someoneHu || pr.order.every((s) => !!pr.decisions[s]);
     if (!allIn) {
       await this.scheduleAlarm(HUMAN_TIMEOUT_MS);
+      return;
+    }
+    // If all decisions came from AI/offline right after a discard, pause briefly so players see the discard animation first!
+    if (deferIfAllAI) {
+      await this.scheduleAlarm(620);
       return;
     }
     const from = r.players[pr.from];
     const tile = pr.tile;
     const winners = pr.order
       .map((s) => r.players[s])
-      .filter((q) => pr.opts[q.seat].hu && pr.decisions[q.seat].type === "hu");
+      .filter((q) => pr.opts[q.seat].hu && pr.decisions[q.seat] && pr.decisions[q.seat].type === "hu");
 
     for (const s of pr.order) {
       const q = r.players[s];
@@ -866,12 +879,13 @@ export class MahjongRoom extends DurableObject {
 
     await this.ctx.storage.deleteAlarm();
     const shouldSave = r.savedRound !== r.roundNo;
-    if (shouldSave) r.savedRound = r.roundNo;
     this.save();
 
     if (shouldSave && this.env.DB) {
       try {
         await this.persistRoundToD1();
+        r.savedRound = r.roundNo;
+        this.save();
       } catch (e) {
         console.log(JSON.stringify({ level: "error", event: "d1_save_failed", err: String(e) }));
       }
@@ -882,7 +896,7 @@ export class MahjongRoom extends DurableObject {
     const r = this.room;
     const humans = r.players.filter((p) => !p.isAI && p.userId);
     if (!humans.length) return;
-    const matchId = crypto.randomUUID();
+    const matchId = `${r.code}-${r.roundNo}-${r.createdAt}`;
     const now = Date.now();
     const playersSummary = r.players.map((p) => ({
       name: p.name,
@@ -893,7 +907,7 @@ export class MahjongRoom extends DurableObject {
     }));
     const stmts = [
       this.env.DB.prepare(
-        "INSERT INTO matches (id, mode, room_code, round_no, players_json, created_at) VALUES (?, 'room', ?, ?, ?, ?)"
+        "INSERT OR IGNORE INTO matches (id, mode, room_code, round_no, players_json, created_at) VALUES (?, 'room', ?, ?, ?, ?)"
       ).bind(matchId, r.code, r.roundNo, JSON.stringify(playersSummary), now),
     ];
     for (const p of humans) {
@@ -902,7 +916,7 @@ export class MahjongRoom extends DurableObject {
       const fanName = p.won ? p.won.fan.name : p.endInfo || "";
       stmts.push(
         this.env.DB.prepare(
-          "INSERT INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade) VALUES (?, ?, ?, ?, ?, ?, NULL)"
+          "INSERT OR IGNORE INTO match_players (match_id, user_id, delta, won, fan, fan_name, grade) VALUES (?, ?, ?, ?, ?, ?, NULL)"
         ).bind(matchId, p.userId, p.delta, won, fan, fanName)
       );
       stmts.push(
@@ -1015,6 +1029,14 @@ export class MahjongRoom extends DurableObject {
       slot.online = true;
     }
 
+    // Close any stale duplicate socket belonging to the same user (prevents duplicate audio/events across tabs/refresh)
+    for (const oldWs of this.ctx.getWebSockets()) {
+      const oldAtt = oldWs.deserializeAttachment();
+      if (oldAtt && oldAtt.userId === userId) {
+        try { oldWs.close(1000, "replaced"); } catch {}
+      }
+    }
+
     this.save();
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -1047,16 +1069,24 @@ export class MahjongRoom extends DurableObject {
 
     if (msg.type === "auto") {
       r.players[seat].auto = !!msg.on;
-      this.save();
-      if (r.players[seat].auto && r.phase === "play") {
-        if (r.subPhase === "self" && r.pendingSelf && r.pendingSelf.seat === seat) {
-          await this.scheduleAlarm(450);
-        } else if ((r.subPhase === "respond" || r.subPhase === "qiangGang") && r.pendingResp && r.pendingResp.opts[seat] && !r.pendingResp.decisions[seat]) {
-          const gp = this.gameProxy();
-          r.pendingResp.decisions[seat] = MJ.AI.decideResponse(gp, seat, r.pendingResp.tile, r.pendingResp.opts[seat], 3);
-          await this.resolveResponsesIfReady();
+      const gp = this.gameProxy();
+      if (r.players[seat].auto) {
+        if (r.phase === "swap" && !r.swapPicks[seat]) {
+          r.swapPicks[seat] = MJ.AI.chooseSwap(gp, seat, 3);
+          await this.checkSwapComplete();
+        } else if (r.phase === "dingque" && r.quePicks[seat] === undefined) {
+          r.quePicks[seat] = MJ.AI.chooseQue(gp, seat, 3);
+          await this.checkQueComplete();
+        } else if (r.phase === "play") {
+          if (r.subPhase === "self" && r.pendingSelf && r.pendingSelf.seat === seat) {
+            await this.scheduleAlarm(450);
+          } else if ((r.subPhase === "respond" || r.subPhase === "qiangGang") && r.pendingResp && r.pendingResp.opts[seat] && !r.pendingResp.decisions[seat]) {
+            r.pendingResp.decisions[seat] = MJ.AI.decideResponse(gp, seat, r.pendingResp.tile, r.pendingResp.opts[seat], 3);
+            await this.resolveResponsesIfReady();
+          }
         }
       }
+      this.save();
       this.broadcast();
       return;
     }
@@ -1094,6 +1124,7 @@ export class MahjongRoom extends DurableObject {
           swap3: !!msg.cfg.swap3,
           zimoJiaDi: !!msg.cfg.zimoJiaDi,
           cap: Math.max(3, Math.min(6, msg.cfg.cap | 0 || 4)),
+          allowHint: msg.cfg.allowHint !== false,
         };
         this.save();
         this.broadcast();
@@ -1160,10 +1191,14 @@ export class MahjongRoom extends DurableObject {
     try { ws.close(); } catch {}
     if (this.room) {
       this.syncOnlineFlags();
-      if (this.room.phase === "play" && this.room.subPhase === "self" && this.room.pendingSelf) {
-        const p = this.room.players[this.room.pendingSelf.seat];
-        if (p && !p.online && !p.isAI) await this.scheduleAlarm(5000);
-      }
+      const r = this.room;
+      const urgent =
+        (r.phase === "swap" && r.players.some((p) => !p.isAI && !p.online && !r.swapPicks[p.seat])) ||
+        (r.phase === "dingque" && r.players.some((p) => !p.isAI && !p.online && r.quePicks[p.seat] === undefined)) ||
+        (r.phase === "play" && r.subPhase === "self" && r.pendingSelf && !r.players[r.pendingSelf.seat].online && !r.players[r.pendingSelf.seat].isAI) ||
+        (r.phase === "play" && (r.subPhase === "respond" || r.subPhase === "qiangGang") && r.pendingResp &&
+          r.pendingResp.order.some((s) => !r.pendingResp.decisions[s] && !r.players[s].online && !r.players[s].isAI));
+      if (urgent) await this.scheduleAlarm(5000);
       this.broadcast();
     }
   }

@@ -188,7 +188,16 @@ await handleLogout(makeReq("/api/auth/logout", "POST", null, cookieA), env);
 const meAfter = await (await handleMe(makeReq("/api/auth/me", "GET", null, cookieA), env)).json();
 assert.equal(meAfter.user, null);
 
-console.log("✅ Auth + D1 SQLite schema + leaderboard + solo record tests passed!");
+// XSS nickname sanitization check
+const rXss = await handleRegister(
+  makeReq("/api/auth/register", "POST", { username: "carol", password: "password789", nickname: '<img src=x onerror=1>' }),
+  env
+);
+assert.equal(rXss.status, 201);
+const dXss = await rXss.json();
+assert(!/[<>]/.test(dXss.user.nickname), `XSS chars should be stripped from nickname, got ${dXss.user.nickname}`);
+
+console.log("✅ Auth + D1 SQLite schema + XSS sanitization + leaderboard + solo record tests passed!");
 
 // ===== 2. Durable Object MahjongRoom authoritative simulation =====
 const { MahjongRoom } = await import("../src/room.js");
@@ -241,8 +250,14 @@ const wsB = await joinPlayer(d2.user);
 assert.equal(room.room.players.filter((p) => !p.isAI).length, 2);
 assert.equal(room.room.players.filter((p) => p.isAI).length, 2);
 
+// Duplicate tab reconnect closes old socket cleanly
+const oldWsA = wsA;
+const wsA2 = await joinPlayer(d1.user);
+assert.equal(oldWsA._closed, true, "Stale duplicate socket for same userId should be closed on reconnect");
+assert.equal(wsA2._closed, false, "New socket should remain open");
+
 // Host Alice starts the game
-await room.webSocketMessage(wsA, JSON.stringify({ type: "start" }));
+await room.webSocketMessage(wsA2, JSON.stringify({ type: "start" }));
 assert.equal(room.room.phase, "swap");
 
 // Anti-cheat privacy check: Alice CANNOT see Bob's / AI's hands
@@ -271,14 +286,14 @@ while (room.room.phase !== "end" && steps < 400) {
   const va = room.buildViewFor(d1.user.id);
   const vb = room.buildViewFor(d2.user.id);
   if (room.room.phase === "swap") {
-    if (va.pending) await room.webSocketMessage(wsA, JSON.stringify({ type: "swap", tiles: pickSameSuit3(va.players[0].hand) }));
+    if (va.pending) await room.webSocketMessage(wsA2, JSON.stringify({ type: "swap", tiles: pickSameSuit3(va.players[0].hand) }));
     if (vb.pending) await room.webSocketMessage(wsB, JSON.stringify({ type: "swap", tiles: pickSameSuit3(vb.players[1].hand) }));
   } else if (room.room.phase === "dingque") {
-    if (va.pending) await room.webSocketMessage(wsA, JSON.stringify({ type: "dingque", suit: 0 }));
+    if (va.pending) await room.webSocketMessage(wsA2, JSON.stringify({ type: "dingque", suit: 0 }));
     if (vb.pending) await room.webSocketMessage(wsB, JSON.stringify({ type: "dingque", suit: 1 }));
   } else if (room.room.phase === "play") {
     let acted = false;
-    for (const [ws, v] of [[wsA, va], [wsB, vb]]) {
+    for (const [ws, v] of [[wsA2, va], [wsB, vb]]) {
       if (!v.pending) continue;
       if (v.pending.kind === "self") {
         const d = v.pending.data;

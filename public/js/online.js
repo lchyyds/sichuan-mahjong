@@ -195,6 +195,11 @@
         clearInterval(this.pingIv);
         if (this.closed) return;
         if (ev.code === 1000 && ev.reason === "left") return;
+        if (ev.code === 1000 && ev.reason === "replaced") {
+          this.closed = true;
+          if (this.cb.onError) this.cb.onError("你的账号已在另一页面/设备进入本房间");
+          return;
+        }
         if (this.retries < 5) {
           const delay = Math.min(8000, 1000 * Math.pow(1.6, this.retries++));
           if (this.cb.onStatus) this.cb.onStatus("连接断开，正在自动重连…");
@@ -272,7 +277,9 @@
     applyState(st) {
       this.state = st;
       this.mySrvSeat = st.mySeat >= 0 ? st.mySeat : 0;
-      this.cfg = Object.assign({}, this.cfg, st.cfg, { hint: this.cb.getHint ? this.cb.getHint() : true });
+      const allowHint = st.cfg.allowHint !== false;
+      this.cfg = Object.assign({}, this.cfg, st.cfg, { hint: allowHint && (this.cb.getHint ? this.cb.getHint() : true) });
+      if (this.cb.onHintAllowed) this.cb.onHintAllowed(allowHint);
       this.phase = st.phase;
       this.roundNo = st.roundNo;
       this.dealer = this.toScreen(st.dealer);
@@ -290,7 +297,7 @@
           type: m.type,
           sub: m.sub,
           from: m.from !== undefined ? this.toScreen(m.from) : undefined,
-          tile: m.tile >= 0 ? m.tile : 0,
+          tile: m.tile,
         }));
         nextPlayers[scr] = {
           seat: scr,
@@ -323,10 +330,16 @@
       this.players = nextPlayers;
       this.auto = !!this.players[0].auto;
 
-      // Sync logs
-      if (st.logs && st.logs.length && st.logs[0] !== this.lastLogHead) {
-        this.lastLogHead = st.logs[0];
-        this.ui.$hintLog.innerHTML = st.logs.map((x) => `<div>${x}</div>`).join("");
+      // Sync logs safely (prevent XSS from nicknames)
+      const logSig = `${st.seq}:${st.logs ? st.logs.length : 0}`;
+      if (st.logs && logSig !== this.lastLogHead) {
+        this.lastLogHead = logSig;
+        this.ui.$hintLog.innerHTML = "";
+        for (const x of st.logs) {
+          const div = document.createElement("div");
+          div.textContent = x;
+          this.ui.$hintLog.appendChild(div);
+        }
       }
 
       // Countdown timer
@@ -360,16 +373,27 @@
       }
       this.lastPhase = st.phase;
 
-      // Phase banners
-      if (st.phase === "swap") this.ui.banner("换三张：选择同一花色的 3 张牌（等待所有牌友）");
-      else if (st.phase === "dingque") this.ui.banner("定缺：选择一门必须打光的花色");
+      // Phase banners with live "waiting for ..." player names
+      if (st.phase === "swap") {
+        const doneSet = new Set(st.swapDone || []);
+        const waitNames = st.players.filter((p) => !doneSet.has(p.seat)).map((p) => p.name);
+        this.ui.banner(doneSet.has(this.mySrvSeat) && waitNames.length
+          ? `已选好换牌 ✓ · 等待：${waitNames.join("、")}`
+          : "换三张：选择同一花色的 3 张牌");
+      } else if (st.phase === "dingque") {
+        const doneSet = new Set(st.queDone || []);
+        const waitNames = st.players.filter((p) => !doneSet.has(p.seat)).map((p) => p.name);
+        this.ui.banner(doneSet.has(this.mySrvSeat) && waitNames.length
+          ? `已定缺 ✓ · 等待：${waitNames.join("、")}`
+          : "定缺：选择一门必须打光的花色");
+      }
 
-      // Sync pending prompt
+      // Sync pending prompt (using monotonic server pid so consecutive identical states never drop)
       if (st.pending) {
         const p = st.pending;
         const mappedData = Object.assign({}, p.data);
         if (mappedData.from !== undefined) mappedData.from = this.toScreen(mappedData.from);
-        const key = `${st.roundNo}:${p.kind}:${st.turn}:${JSON.stringify(p.data)}`;
+        const key = p.pid || `${st.roundNo}:${p.kind}:${st.turn}:${st.seq}`;
         if (key !== this.lastPendingKey) {
           this.lastPendingKey = key;
           this.pending = { kind: p.kind, data: mappedData, id: ++this.pid };

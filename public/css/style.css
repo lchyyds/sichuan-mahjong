@@ -410,3 +410,4 @@ select { background: #2b1a10; color: #ffe08a; border: 1px solid #c9a24d; border-
 .btab td { padding: 6px 4px; border-bottom: 1px solid rgba(255,255,255,.06); white-space: nowrap; }
 .btab tr.top td:first-child { color: #ffd54a; font-weight: bold; }
 .mini-av { width: 24px; height: 24px; border-radius: 6px; vertical-align: middle; margin-right: 6px; object-fit: cover; }
+.lv-hu { background: linear-gradient(90deg, #1b8a4b, #2ebd6b) !important; color: #fff !important; }

@@ -4,6 +4,7 @@
   const suit = (t) => (t / 9) | 0;
   const $ = (s) => document.querySelector(s);
   const pct = (x) => Math.round(x * 100) + '%';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const GEO = {
     river: [100, 128, 100, 128],
@@ -470,13 +471,16 @@
       let h = '';
       g.players.forEach((p, s) => {
         const turn = g.phase === 'play' && g.turn === s && !p.won;
+        const badge = s === 0 ? '' : (g.isOnline && p.isAI === false
+          ? `<div class="lv ${p.online === false ? '' : 'lv-hu'}">${p.online === false ? '离线' : (p.auto ? '托管' : '牌友')}</div>`
+          : `<div class="lv lv${p.level}">${MJ.AI.LEVELS[p.level]}</div>`);
         h += `<div class="av av${s} ${turn ? 'turn' : ''} ${p.won ? 'won' : ''}">
-          <div class="pic"><span class="emo">${p.emoji}</span><img src="${p.avatar}" onerror="this.remove()"></div>
+          <div class="pic"><span class="emo">${p.emoji}</span><img src="${esc(p.avatar)}" onerror="this.remove()"></div>
           ${g.dealer === s ? '<i class="zhuang">庄</i>' : ''}
           ${p.que >= 0 ? `<i class="que q${p.que}">${MJ.SUIT[p.que]}</i>` : g.phase === 'dingque' ? '<i class="que qx">?</i>' : ''}
-          <div class="nm">${p.name}${s === 0 && g.auto ? '<small>托管</small>' : ''}</div>
+          <div class="nm">${esc(p.name)}${s === 0 && g.auto ? '<small>托管</small>' : ''}</div>
           <div class="sc">🪙 ${p.score}</div>
-          ${s > 0 ? `<div class="lv lv${p.level}">${MJ.AI.LEVELS[p.level]}</div>` : ''}
+          ${badge}
           ${p.won ? `<div class="stamp">${p.won.type === 'zimo' ? '自摸' : '胡'}<small>${p.won.fan.fan}番</small></div>` : ''}
           ${!p.won && p.passHu ? '<div class="passhu">过手胡</div>' : ''}
           <div class="floats"></div></div>`;
@@ -608,13 +612,13 @@
           const tiles = p.melds.map((m) => `<span class="sm">${[0, 1, 2].concat(m.type === 'gang' ? [3] : []).map(() => MJ.inlineTile(m.tile)).join('')}</span>`).join('') +
             `<span class="sm">${hand.map((t) => MJ.inlineTile(t)).join('')}</span>` + (p.won ? `<span class="sm hu">${MJ.inlineTile(p.won.tile)}</span>` : '');
           rows += `<div class="srow ${p.seat === 0 ? 'me' : ''}">
-            <div class="sav"><img src="${p.avatar}" onerror="this.remove()"><span>${p.name}</span></div>
+            <div class="sav"><img src="${esc(p.avatar)}" onerror="this.remove()"><span>${esc(p.name)}</span></div>
             <div class="sinfo"><div>${st}</div><div class="stiles">${tiles}</div>
             <div class="slines">${lines.map(([r, v]) => `<span class="${v >= 0 ? 'pos' : 'neg'}">${r} ${v > 0 ? '+' : ''}${v}</span>`).join('')}</div></div>
             <div class="sdelta ${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}">${delta > 0 ? '+' : ''}${delta}<small>总 ${p.score}</small></div></div>`;
         });
         this.$hintBody.classList.remove('stale');
-        this.$hintBody.innerHTML = `<div class="sec"><div class="sec-t">第 ${roundNo} 局复盘</div><ul>${summary.map(({ p, delta }) => `<li><b>${p.name}</b>：${p.won ? `${p.won.type === 'zimo' ? '自摸' : '胡牌'}（${p.won.fan.name} ${p.won.fan.fan}番）` : (p.endInfo || '未胡')}，本局 <b class="${delta > 0 ? 'green' : delta < 0 ? 'red' : ''}">${delta > 0 ? '+' : ''}${delta}</b>（总分 ${p.score}）</li>`).join('')}</ul></div>`;
+        this.$hintBody.innerHTML = `<div class="sec"><div class="sec-t">第 ${roundNo} 局复盘</div><ul>${summary.map(({ p, delta }) => `<li><b>${esc(p.name)}</b>：${p.won ? `${p.won.type === 'zimo' ? '自摸' : '胡牌'}（${p.won.fan.name} ${p.won.fan.fan}番）` : (p.endInfo || '未胡')}，本局 <b class="${delta > 0 ? 'green' : delta < 0 ? 'red' : ''}">${delta > 0 ? '+' : ''}${delta}</b>（总分 ${p.score}）</li>`).join('')}</ul></div>`;
         const m = $('#modal');
         const rvHTML = MJ.Advisor.swapSummaryHTML(g && g.reviews);
         const lobbyLabel = opts.lobbyLabel || '返回大厅';

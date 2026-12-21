@@ -2,6 +2,7 @@
 (function () {
   const MJ = window.MJ;
   const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   MJ.injectTileCSS();
   const ui = new MJ.UI();
   let game = null;
@@ -46,9 +47,9 @@
     const rate = u.games ? Math.round((u.wins / u.games) * 100) : 0;
     bar.innerHTML = `
       <div class="acct-me">
-        <img src="${u.avatar}" onerror="this.remove()">
+        <img src="${esc(u.avatar)}" onerror="this.remove()">
         <div class="acct-info">
-          <b>${u.nickname}</b>
+          <b>${esc(u.nickname)}</b>
           <small>🪙 ${u.score} · ${u.games}局 · 胜率 ${rate}%</small>
         </div>
       </div>
@@ -127,7 +128,7 @@
         body.innerHTML = `<table class="btab"><tr><th>#</th><th>牌友</th><th>积分</th><th>局数</th><th>胜率</th><th>最高番</th></tr>` +
           list.map((u, i) => {
             const rate = u.games ? Math.round((u.wins / u.games) * 100) : 0;
-            return `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td><img class="mini-av" src="${u.avatar}" onerror="this.remove()">${u.nickname}</td><td class="${u.score >= 0 ? 'gold' : 'red'}">${u.score > 0 ? '+' : ''}${u.score}</td><td>${u.games}</td><td>${rate}%</td><td>${u.bestFan}番</td></tr>`;
+            return `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td><img class="mini-av" src="${esc(u.avatar)}" onerror="this.remove()">${esc(u.nickname)}</td><td class="${u.score >= 0 ? 'gold' : 'red'}">${u.score > 0 ? '+' : ''}${u.score}</td><td>${u.games}</td><td>${rate}%</td><td>${u.bestFan}番</td></tr>`;
           }).join('') + `</table>`;
       } else {
         if (!MJ.Auth.user) { body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">请先登录后查看我的战绩</div>'; return; }
@@ -135,7 +136,7 @@
         const list = MJ.Auth.recent || [];
         if (!list.length) { body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">还没有战绩记录，快去开一局吧！</div>'; return; }
         body.innerHTML = `<table class="btab"><tr><th>模式</th><th>结果</th><th>番型</th><th>得分</th><th>复盘</th></tr>` +
-          list.map((r) => `<tr><td>${r.mode === 'room' ? `好友房 ${r.roomCode || ''}` : '单机'}</td><td class="${r.won ? 'green' : 'muted'}">${r.won ? '胡牌' : '未胡'}</td><td>${r.fanName || '-'}</td><td class="${r.delta >= 0 ? 'gold' : 'red'}">${r.delta > 0 ? '+' : ''}${r.delta}</td><td>${r.grade || '-'}</td></tr>`).join('') + `</table>`;
+          list.map((r) => `<tr><td>${r.mode === 'room' ? `好友房 ${esc(r.roomCode || '')}` : '单机'}</td><td class="${r.won ? 'green' : 'muted'}">${r.won ? '胡牌' : '未胡'}</td><td>${esc(r.fanName || '-')}</td><td class="${r.delta >= 0 ? 'gold' : 'red'}">${r.delta > 0 ? '+' : ''}${r.delta}</td><td>${esc(r.grade || '-')}</td></tr>`).join('') + `</table>`;
       }
     } catch (e) {
       body.innerHTML = `<div style="text-align:center;padding:24px;color:#ff8a80">${e.message}</div>`;
@@ -256,8 +257,8 @@
             : `<span class="rm-tag ai">AI · ${MJ.AI.LEVELS[p.level]}</span>`)
         : `<span class="rm-tag ${p.online ? 'on' : 'off'}">${p.userId === st.hostId ? '👑 房主' : (p.online ? '在线' : '离线')}</span>`;
       return `<div class="rm-seat ${p.isAI ? 'ai' : 'human'}">
-        <img src="${p.avatar}" onerror="this.remove()">
-        <b>${p.name}</b>
+        <img src="${esc(p.avatar)}" onerror="this.remove()">
+        <b>${esc(p.name)}</b>
         ${tag}
       </div>`;
     }).join('');
@@ -266,8 +267,9 @@
     });
     $('#rmSwap').checked = !!st.cfg.swap3;
     $('#rmJiadi').checked = !!st.cfg.zimoJiaDi;
+    $('#rmAllowHint').checked = st.cfg.allowHint !== false;
     $('#rmCap').value = String(st.cfg.cap || 4);
-    ['rmSwap', 'rmJiadi', 'rmCap'].forEach((id) => ($('#' + id).disabled = !isHost));
+    ['rmSwap', 'rmJiadi', 'rmAllowHint', 'rmCap'].forEach((id) => ($('#' + id).disabled = !isHost));
     $('#rmStart').style.display = isHost ? '' : 'none';
     const humans = st.players.filter((p) => !p.isAI).length;
     $('#rmHint').textContent = isHost
@@ -287,6 +289,10 @@
     history.replaceState(null, '', `?room=${code}`);
     game = new MJ.OnlineGame(code, ui, {
       getHint: () => cfg.hint,
+      onHintAllowed: (allowed) => {
+        if (!allowed && ui.hintOpen) { ui.hintOpen = false; ui.fit(); ui.$hintBody.innerHTML = '<div class="sec"><p>本房间已由房主关闭 <b>AI 提示器</b>（公平竞技模式）。</p></div>'; }
+        else if (allowed && ui.hintOpen !== cfg.hint) { ui.hintOpen = cfg.hint; ui.fit(); }
+      },
       onLobby: (st) => {
         $('#lobby').classList.add('show');
         $('#modal').classList.remove('show');
@@ -329,12 +335,13 @@
     catch { prompt('复制此链接发给好友：', link); }
     setTimeout(() => ($('#rmCopy').textContent = '📋 复制邀请链接'), 1800);
   };
-  ['rmSwap', 'rmJiadi', 'rmCap'].forEach((id) => {
+  ['rmSwap', 'rmJiadi', 'rmAllowHint', 'rmCap'].forEach((id) => {
     $('#' + id).onchange = () => {
       if (game && game.isOnline) {
         game.setCfg({
           swap3: $('#rmSwap').checked,
           zimoJiaDi: $('#rmJiadi').checked,
+          allowHint: $('#rmAllowHint').checked,
           cap: +$('#rmCap').value,
         });
       }
@@ -378,6 +385,10 @@
     const k = b.dataset.top;
     if (k === 'lobby') { if (confirm('确定退出本局返回大厅？')) toLobby(); }
     else if (k === 'hint') {
+      if (game && game.isOnline && game.state && game.state.cfg && game.state.cfg.allowHint === false) {
+        ui.toast && ui.toast('房主已关闭本房间 AI 提示器（公平局）');
+        return;
+      }
       cfg.hint = !cfg.hint;
       if (game) game.cfg.hint = cfg.hint;
       localStorage.setItem('scmj_cfg', JSON.stringify(cfg));

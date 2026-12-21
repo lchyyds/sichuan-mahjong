@@ -128,6 +128,11 @@ function cleanUsername(u) {
   return String(u || "").trim();
 }
 
+function cleanNickname(n, fallback) {
+  const s = String(n || fallback || "").replace(/[<>&"'`]/g, "").trim().slice(0, 16);
+  return s || String(fallback || "牌友").replace(/[<>&"'`]/g, "").slice(0, 16) || "牌友";
+}
+
 function publicUser(u) {
   return {
     id: u.id,
@@ -175,7 +180,7 @@ export async function handleRegister(request, env) {
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(usernameKey).first();
   if (exists) return json({ error: "该用户名已被注册" }, 409);
 
-  const nickname = String(body.nickname || rawUser).trim().slice(0, 16) || rawUser;
+  const nickname = cleanNickname(body.nickname, rawUser);
   const avatar = ALLOWED_AVATARS.has(body.avatar) ? body.avatar : "assets/avatar_player.jpg";
   const { saltHex, hashHex } = await hashPassword(password);
   const id = crypto.randomUUID();
@@ -265,7 +270,7 @@ export async function handleUpdateProfile(request, env) {
   if (!user) return json({ error: "请先登录" }, 401);
   const body = await readJson(request);
   if (!body) return json({ error: "请求格式错误" }, 400);
-  const nickname = String(body.nickname ?? user.nickname).trim().slice(0, 16) || user.nickname;
+  const nickname = cleanNickname(body.nickname ?? user.nickname, user.nickname);
   const avatar = ALLOWED_AVATARS.has(body.avatar) ? body.avatar : user.avatar;
   await env.DB.prepare("UPDATE users SET nickname = ?, avatar = ? WHERE id = ?")
     .bind(nickname, avatar, user.id)
