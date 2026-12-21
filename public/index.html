@@ -8,11 +8,23 @@
 <meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='4' width='52' height='56' rx='10' fill='%23fff8e7' stroke='%230e7a48' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23d62828' font-family='serif' font-weight='bold'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=3.4">
 </head>
 <body>
 <div id="app">
   <div id="stageWrap">
+    <div id="topbar">
+      <button data-top="lobby" title="返回大厅">🏠<span class="tb-l">大厅</span></button>
+      <button data-top="mic" id="topMic" style="display:none" title="实时语音麦克风">🎤 闭麦</button>
+      <button data-top="chat" title="川味快捷短语">💬<span class="tb-l">短语</span></button>
+      <button data-top="hint" class="on" title="AI 提示器">💡<span class="tb-l">提示</span></button>
+      <button data-top="auto" title="托管（雀神AI代打）">🤖<span class="tb-l">托管</span></button>
+      <button data-top="sfx" id="topSfx" class="on" title="音效与语音报牌">🔊<span class="tb-l">音效</span></button>
+      <button data-top="music" id="topMusic" class="on" title="背景音乐">🎵<span class="tb-l">音乐</span></button>
+      <button data-top="rules" title="规则与番型">📖<span class="tb-l">规则</span></button>
+    </div>
+    <div id="rotateHint">🔄 横屏游玩牌面更大更爽</div>
+    <div id="chatPop"></div>
     <div id="stage">
       <div id="table"><div class="emblem">血战到底</div></div>
       <div id="compass"></div>
@@ -22,18 +34,6 @@
       <div id="tenpaiPop"></div>
       <div id="banner"></div>
       <div id="fx"></div>
-      <div id="topbar">
-        <button data-top="lobby" title="返回大厅">🏠</button>
-        <button data-top="mic" id="topMic" style="display:none" title="实时语音麦克风">🎤 闭麦</button>
-        <button data-top="chat" title="川味快捷短语">💬</button>
-        <button data-top="hint" class="on" title="AI 提示器">💡 提示</button>
-        <button data-top="auto" title="托管（雀神AI代打）">🤖 托管</button>
-        <button data-top="sfx" class="on" title="音效/语音">🔊</button>
-        <button data-top="music" class="on" title="背景音乐">🎵</button>
-        <button data-top="rules" title="规则与番型">📖</button>
-      </div>
-      <div id="rotateHint">🔄 横屏游玩牌面更大更爽</div>
-      <div id="chatPop"></div>
       <div id="modal"></div>
     </div>
   </div>
@@ -51,7 +51,7 @@
       <button data-ht="body" class="on">📊 AI 分析</button>
       <button data-ht="log">📜 战报</button>
     </div>
-    <div id="hintBody"><div class="sec"><p>轮到你操作时，这里会显示：</p><ul><li>每种打法的<b>胡牌率</b>（蒙特卡洛模拟）</li><li>为什么推荐这张牌</li><li>胡率是怎么算出来的</li><li>怎么打优势更大、哪些牌危险</li></ul></div></div>
+    <div id="hintBody"><div class="sec"><p>轮到你操作时，这里会显示：</p><ul><li>每种打法的<b>胡牌率</b>（精确推演 + 听牌好形率）</li><li>为什么推荐这张牌</li><li>胡率是怎么算出来的</li><li>怎么打优势更大、哪些牌危险</li></ul></div></div>
     <div class="hlog-t">📜 战报</div>
     <div id="hintLog"></div>
   </aside>
@@ -60,7 +60,10 @@
 <div id="lobby" class="show">
   <div class="lb-bg"></div>
   <div class="lb-card">
-    <div id="acctBar" class="acct-bar"></div>
+    <div class="lb-top-row">
+      <div id="acctBar" class="acct-bar"></div>
+      <button type="button" class="sound-fab" id="btnLobbySound" title="声音与音乐设置">🔊 声音</button>
+    </div>
     <div id="rejoinBar" class="rejoin-bar" style="display:none"></div>
     <div class="logo"><span>四川麻将</span><em>血战到底</em></div>
     <div class="mode-tabs">
@@ -84,15 +87,20 @@
         </div>
         <div id="lvDesc" class="lvdesc"></div>
       </div>
-      <div class="lb-sec grid">
-        <label><input type="checkbox" id="optHint" checked> AI 提示器</label>
-        <label><input type="checkbox" id="optSwap" checked> 换三张</label>
-        <label><input type="checkbox" id="optJiadi" checked> 自摸加底</label>
-        <label><input type="checkbox" id="optVoice" checked> 语音报牌</label>
-        <label><input type="checkbox" id="optMusic" checked> 背景音乐</label>
-        <label>封顶 <select id="optCap"><option value="3">3番</option><option value="4" selected>4番</option><option value="5">5番</option><option value="6">6番</option></select></label>
-        <label>出牌限时 <select id="optTime"><option value="0" selected>不限</option><option value="15">15秒</option><option value="30">30秒</option></select></label>
-        <label>速度 <select id="optSpeed"><option value="slow">慢</option><option value="normal" selected>中</option><option value="fast">快</option></select></label>
+      <div class="lb-sec opt-panel">
+        <div class="opt-toggles">
+          <label><input type="checkbox" id="optHint" checked> AI 提示器</label>
+          <label><input type="checkbox" id="optSwap" checked> 换三张</label>
+          <label><input type="checkbox" id="optJiadi" checked> 自摸加底</label>
+          <label><input type="checkbox" id="optMusic" checked> 背景音乐</label>
+          <label><input type="checkbox" id="optSfx" checked> 牌声特效</label>
+          <label><input type="checkbox" id="optVoice" checked> 语音报牌</label>
+        </div>
+        <div class="opt-selects">
+          <label>封顶 <select id="optCap"><option value="3">3番</option><option value="4" selected>4番</option><option value="5">5番</option><option value="6">6番</option></select></label>
+          <label>限时 <select id="optTime"><option value="0" selected>不限</option><option value="15">15秒</option><option value="30">30秒</option></select></label>
+          <label>速度 <select id="optSpeed"><option value="slow">慢</option><option value="normal" selected>中</option><option value="fast">快</option></select></label>
+        </div>
       </div>
       <div class="lb-btns">
         <button class="pill ghost" id="btnRules">📖 规则番型</button>
@@ -115,7 +123,7 @@
       </div>
       <div class="lb-btns">
         <button class="pill ghost" id="btnRules2">📖 规则番型</button>
-        <button class="pill ghost" id="btnBoard2">🏆 排行榜 / 战绩</button>
+        <button class="pill ghost" id="btnSound2">🔊 声音设置</button>
       </div>
     </div>
   </div>
@@ -159,6 +167,7 @@
     <div class="rm-head">
       <div><small>房间号</small><b id="rmCode">----</b></div>
       <div class="rm-head-btns">
+        <button class="pill ghost" id="rmSound" title="声音与音乐设置">🔊 声音</button>
         <button class="pill ghost" id="rmMic">🎤 开麦</button>
         <button class="pill ghost" id="rmCopy">📋 复制邀请链接</button>
       </div>
@@ -218,6 +227,22 @@
   </div>
 </div>
 
+<!-- 全局声音设置弹窗（大厅 / 好友房 / 手机端一键关音乐、关音效） -->
+<div id="soundModal" class="overlay">
+  <div class="rules-card sound-card">
+    <button class="x" id="soundClose">✕</button>
+    <h2>🔊 声音与音乐设置</h2>
+    <p class="sound-sub">设置会自动记住在本机，下次打开也不会突然响起</p>
+    <button type="button" class="pill big sound-mute-all" id="spMuteAll">🔇 一键全部静音</button>
+    <div class="sound-rows">
+      <label class="sw-row"><span><b>🎵 背景音乐</b><small>轻柔古筝风底乐</small></span><input type="checkbox" id="spMusic" class="sw"></label>
+      <label class="sw-row"><span><b>🔊 牌声与特效</b><small>出牌碰撞、碰杠胡音效</small></span><input type="checkbox" id="spSfx" class="sw"></label>
+      <label class="sw-row"><span><b>🗣️ 语音报牌</b><small>播报牌名与川味短语</small></span><input type="checkbox" id="spVoice" class="sw"></label>
+    </div>
+    <button type="button" class="pill ghost" id="soundDone" style="width:100%;margin-top:10px">完成</button>
+  </div>
+</div>
+
 <!-- 排行榜 / 战绩弹窗 -->
 <div id="boardModal" class="overlay">
   <div class="rules-card board-card">
@@ -264,7 +289,7 @@
       <li><b>新手</b>：只看眼前，常打错牌，不会防守。</li>
       <li><b>普通</b>：计算向听数与进张数，不懂防守。</li>
       <li><b>高手</b>：进张 + 胡率估算 + 番型价值 + 读牌防守（看缺门、筋牌、清一色迹象）。</li>
-      <li><b>雀神</b>：对候选打法做数百局蒙特卡洛推演，比较胡率×得分−放炮损失，碰杠也用模拟决定。<b>不偷看任何人的手牌</b>。</li>
+      <li><b>雀神</b>：对候选打法做二阶进张与改良度穷举、听牌好形率精算及壁牌避炮评估，碰杠也做收益权衡。<b>不偷看任何人的手牌</b>。</li>
     </ul>
   </div>
 </div>
@@ -274,11 +299,11 @@
 <script src="js/sim.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/advisor.js"></script>
-<script src="js/audio.js"></script>
+<script src="js/audio.js?v=3.3"></script>
 <script src="js/game.js"></script>
 <script src="js/voice.js?v=3.1"></script>
 <script src="js/online.js?v=3.1"></script>
-<script src="js/ui.js"></script>
-<script src="js/main.js?v=3.2"></script>
+<script src="js/ui.js?v=3.3"></script>
+<script src="js/main.js?v=3.3"></script>
 </body>
 </html>

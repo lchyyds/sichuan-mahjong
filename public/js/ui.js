@@ -44,10 +44,14 @@
     fit() {
       document.body.classList.toggle('hint-closed', !this.hintOpen);
       const wrap = this.$stage.parentElement;
+      const cs = getComputedStyle(wrap);
+      const pt = parseFloat(cs.paddingTop) || 0;
+      const pb = parseFloat(cs.paddingBottom) || 0;
       const r = wrap.getBoundingClientRect();
       const w = r.width || window.innerWidth;
-      const h = r.height || window.innerHeight;
+      const h = Math.max(120, (r.height || window.innerHeight) - pt - pb);
       const s = Math.min(w / 1280, h / 720);
+      this.$stage.style.top = pt + h / 2 + 'px';
       this.$stage.style.transform = `translate(-50%,-50%) scale(${s})`;
     }
 
@@ -483,7 +487,7 @@
           ${g.dealer === s ? '<i class="zhuang">庄</i>' : ''}
           ${p.que >= 0 ? `<i class="que q${p.que}">${MJ.SUIT[p.que]}</i>` : g.phase === 'dingque' ? '<i class="que qx">?</i>' : ''}
           <div class="nm">${esc(p.name)}${s === 0 && g.auto ? '<small>托管</small>' : ''}</div>
-          <div class="sc">🪙 ${p.score}</div>
+          <div class="sc"><i class="coin-ico"></i>${p.score}</div>
           ${badge}
           ${p.won ? `<div class="stamp">${p.won.type === 'zimo' ? '自摸' : '胡'}<small>${p.won.fan.fan}番</small></div>` : ''}
           ${!p.won && p.passHu ? '<div class="passhu">过手胡</div>' : ''}

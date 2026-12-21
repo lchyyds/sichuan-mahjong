@@ -7,14 +7,19 @@
   });
   let noiseBuf = null;
 
+  const BGM_GAIN = 0.085; // 柔和古筝底噪，不喧宾夺主
+
   A.init = function () {
-    if (A.ctx) { if (A.ctx.state === 'suspended') A.ctx.resume(); return; }
+    if (A.ctx) {
+      if (A.ctx.state === 'suspended' && (A.musicOn || A.sfxOn)) A.ctx.resume().catch(() => {});
+      return;
+    }
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     A.ctx = new C();
-    A.master = A.ctx.createGain(); A.master.gain.value = 0.9; A.master.connect(A.ctx.destination);
-    A.sfx = A.ctx.createGain(); A.sfx.gain.value = 1; A.sfx.connect(A.master);
-    A.music = A.ctx.createGain(); A.music.gain.value = 0.16; A.music.connect(A.master);
+    A.master = A.ctx.createGain(); A.master.gain.value = 0.85; A.master.connect(A.ctx.destination);
+    A.sfx = A.ctx.createGain(); A.sfx.gain.value = A.sfxOn ? 1 : 0; A.sfx.connect(A.master);
+    A.music = A.ctx.createGain(); A.music.gain.value = A.musicOn ? BGM_GAIN : 0; A.music.connect(A.master);
     const len = A.ctx.sampleRate * 0.5;
     noiseBuf = A.ctx.createBuffer(1, len, A.ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -184,17 +189,52 @@
         const i = bgmStep % 8;
         if (i === 0) { bar++; motif = MOTIFS[(Math.random() * MOTIFS.length) | 0]; }
         const d = motif[i];
-        if (d >= 0) pluck(bgmNext, noteFreq(d, 1), beat * 3, 0.32);
-        if (i === 0 || i === 4) pluck(bgmNext, noteFreq([0, 3, 2, 4][bar % 4], -1), beat * 6, 0.22);
-        if (i === 2 && Math.random() < 0.5) pluck(bgmNext, noteFreq(d + 2, 1), beat * 2, 0.12);
+        if (d >= 0) pluck(bgmNext, noteFreq(d, 1), beat * 3, 0.24);
+        if (i === 0 || i === 4) pluck(bgmNext, noteFreq([0, 3, 2, 4][bar % 4], -1), beat * 6, 0.17);
+        if (i === 2 && Math.random() < 0.5) pluck(bgmNext, noteFreq(d + 2, 1), beat * 2, 0.09);
         bgmNext += beat;
         bgmStep++;
       }
     }, 100);
   };
   A.stopBGM = function () { clearInterval(A.bgmTimer); A.bgmTimer = null; };
-  A.setMusic = function (on) {
-    A.musicOn = on;
-    if (on) { A.init(); A.startBGM(); } else A.stopBGM();
+  A.setMusic = function (on, autoInit = false) {
+    A.musicOn = !!on;
+    if (A.music && A.ctx) {
+      A.music.gain.cancelScheduledValues(A.ctx.currentTime);
+      A.music.gain.setTargetAtTime(A.musicOn ? BGM_GAIN : 0, A.ctx.currentTime, 0.03);
+    }
+    if (A.musicOn) {
+      if (autoInit || A.ctx) { A.init(); A.startBGM(); }
+    } else {
+      A.stopBGM();
+    }
+  };
+  A.setSfx = function (on) {
+    A.sfxOn = !!on;
+    if (A.sfx && A.ctx) {
+      A.sfx.gain.cancelScheduledValues(A.ctx.currentTime);
+      A.sfx.gain.setTargetAtTime(A.sfxOn ? 1 : 0, A.ctx.currentTime, 0.02);
+    }
+    if (!A.sfxOn && window.speechSynthesis) {
+      try { speechSynthesis.cancel(); } catch {}
+    }
+  };
+  A.setVoice = function (on) {
+    A.voiceOn = !!on;
+    if (!A.voiceOn && window.speechSynthesis) {
+      try { speechSynthesis.cancel(); } catch {}
+    }
+  };
+  A.setAllMuted = function (muted, autoInit = false) {
+    if (muted) {
+      A.setMusic(false);
+      A.setSfx(false);
+      A.setVoice(false);
+    } else {
+      A.setSfx(true);
+      A.setVoice(true);
+      A.setMusic(true, autoInit);
+    }
   };
 })();

@@ -8,8 +8,72 @@
   let game = null;
   let pendingRoomAfterAuth = null;
 
-  const DEF = { levels: [3, 3, 3], hint: true, swap3: true, zimoJiaDi: true, voice: true, music: true, cap: 4, timeLimit: 0, speed: 'normal' };
+  const DEF = { levels: [3, 3, 3], hint: true, swap3: true, zimoJiaDi: true, voice: true, music: true, sfx: true, cap: 4, timeLimit: 0, speed: 'normal' };
   const cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem('scmj_cfg') || '{}'));
+  // 启动时立即同步音频状态，避免关闭后刷新又响起
+  MJ.Audio.musicOn = !!cfg.music;
+  MJ.Audio.sfxOn = cfg.sfx !== false;
+  MJ.Audio.voiceOn = !!cfg.voice;
+
+  function saveCfg() {
+    try { localStorage.setItem('scmj_cfg', JSON.stringify(cfg)); } catch {}
+  }
+
+  function applyAudioState(autoInitMusic = false) {
+    MJ.Audio.setSfx(cfg.sfx !== false);
+    MJ.Audio.setVoice(!!cfg.voice);
+    MJ.Audio.setMusic(!!cfg.music, autoInitMusic);
+    saveCfg();
+    syncSoundUI();
+  }
+
+  function syncSoundUI() {
+    const sfxOn = cfg.sfx !== false;
+    const musicOn = !!cfg.music;
+    const voiceOn = !!cfg.voice;
+    const allOff = !sfxOn && !musicOn && !voiceOn;
+
+    // 同步单机勾选框
+    if ($('#optMusic')) $('#optMusic').checked = musicOn;
+    if ($('#optSfx')) $('#optSfx').checked = sfxOn;
+    if ($('#optVoice')) $('#optVoice').checked = voiceOn;
+
+    // 同步全局声音弹窗
+    if ($('#spMusic')) $('#spMusic').checked = musicOn;
+    if ($('#spSfx')) $('#spSfx').checked = sfxOn;
+    if ($('#spVoice')) $('#spVoice').checked = voiceOn;
+    const ma = $('#spMuteAll');
+    if (ma) {
+      ma.textContent = allOff ? '🔊 恢复默认声音' : '🔇 一键全部静音';
+      ma.classList.toggle('is-muted', allOff);
+    }
+
+    // 同步大厅 & 好友房声音按钮
+    const lobbyTxt = allOff ? '🔇 静音' : (!musicOn ? '🔊 无音乐' : '🔊 声音');
+    ['#btnLobbySound', '#rmSound'].forEach((sel) => {
+      const el = $(sel);
+      if (!el) return;
+      el.textContent = lobbyTxt;
+      el.classList.toggle('is-muted', allOff);
+    });
+    const b2 = $('#btnSound2');
+    if (b2) b2.textContent = allOff ? '🔇 声音(已关)' : '🔊 声音设置';
+
+    // 同步牌桌顶栏（图标和文字都随状态变化，手机一眼分清开关）
+    const topSfx = $('#topSfx');
+    if (topSfx) {
+      const anyEffect = sfxOn || voiceOn;
+      topSfx.classList.toggle('on', anyEffect);
+      topSfx.classList.toggle('is-off', !anyEffect);
+      topSfx.innerHTML = anyEffect ? '🔊<span class="tb-l">音效</span>' : '🔇<span class="tb-l">已静</span>';
+    }
+    const topMusic = $('#topMusic');
+    if (topMusic) {
+      topMusic.classList.toggle('on', musicOn);
+      topMusic.classList.toggle('is-off', !musicOn);
+      topMusic.innerHTML = musicOn ? '🎵<span class="tb-l">音乐</span>' : '🎶<span class="tb-l">关乐</span>';
+    }
+  }
 
   // ===== 大厅模式切换 =====
   function setMode(mode) {
@@ -76,7 +140,7 @@
         <img src="${esc(u.avatar)}" onerror="this.remove()">
         <div class="acct-info">
           <b>${esc(u.nickname)} <small class="edit-ico">✏️</small></b>
-          <small>${u.bio ? esc(u.bio) + ' · ' : ''}🪙 ${u.score} · ${u.games}局 · 胜率 ${rate}%</small>
+          <small>${u.bio ? esc(u.bio) + ' · ' : ''}<i class="coin-ico"></i>${u.score} · ${u.games}局 · 胜率 ${rate}%</small>
         </div>
       </div>
       <div class="acct-btns">
@@ -315,7 +379,35 @@
   document.querySelectorAll('[data-bt]').forEach((b) => (b.onclick = () => openBoard(b.dataset.bt)));
   $('#boardClose').onclick = () => $('#boardModal').classList.remove('show');
   $('#boardModal').onclick = (e) => { if (e.target.id === 'boardModal') $('#boardModal').classList.remove('show'); };
-  $('#btnBoard2').onclick = () => openBoard('rank');
+  $('#btnSound2').onclick = () => openSoundModal();
+  function openSoundModal() {
+    syncSoundUI();
+    $('#soundModal').classList.add('show');
+  }
+  $('#btnLobbySound').onclick = openSoundModal;
+  $('#rmSound').onclick = openSoundModal;
+  $('#soundClose').onclick = () => $('#soundModal').classList.remove('show');
+  $('#soundDone').onclick = () => $('#soundModal').classList.remove('show');
+  $('#soundModal').onclick = (e) => { if (e.target.id === 'soundModal') $('#soundModal').classList.remove('show'); };
+  $('#spMuteAll').onclick = () => {
+    const allOff = !cfg.music && cfg.sfx === false && !cfg.voice;
+    cfg.music = allOff;
+    cfg.sfx = allOff;
+    cfg.voice = allOff;
+    applyAudioState(allOff);
+    if (allOff) MJ.Audio.button();
+  };
+  $('#spMusic').onchange = () => { cfg.music = $('#spMusic').checked; applyAudioState(cfg.music); };
+  $('#spSfx').onchange = () => {
+    cfg.sfx = $('#spSfx').checked;
+    applyAudioState(false);
+    if (cfg.sfx) { MJ.Audio.init(); MJ.Audio.button(); }
+  };
+  $('#spVoice').onchange = () => {
+    cfg.voice = $('#spVoice').checked;
+    applyAudioState(false);
+    if (cfg.voice) MJ.Audio.speak('已开启语音报牌', 1.0, true);
+  };
 
   // ===== 单机选项 =====
   ['lv1', 'lv2', 'lv3'].forEach((id, i) => {
@@ -343,11 +435,16 @@
   $('#optSwap').checked = cfg.swap3;
   $('#optJiadi').checked = cfg.zimoJiaDi;
   $('#optVoice').checked = cfg.voice;
+  if ($('#optSfx')) $('#optSfx').checked = cfg.sfx !== false;
   $('#optMusic').checked = cfg.music;
   $('#optCap').value = cfg.cap;
   $('#optTime').value = cfg.timeLimit;
   $('#optSpeed').value = cfg.speed;
   showDesc();
+  // 大厅勾选立即生效并保存
+  $('#optMusic').onchange = () => { cfg.music = $('#optMusic').checked; applyAudioState(cfg.music); };
+  if ($('#optSfx')) $('#optSfx').onchange = () => { cfg.sfx = $('#optSfx').checked; applyAudioState(false); if (cfg.sfx) { MJ.Audio.init(); MJ.Audio.button(); } };
+  $('#optVoice').onchange = () => { cfg.voice = $('#optVoice').checked; applyAudioState(false); };
 
   function readCfg() {
     cfg.levels = [1, 2, 3].map((i) => +$('#lv' + i).value);
@@ -355,11 +452,12 @@
     cfg.swap3 = $('#optSwap').checked;
     cfg.zimoJiaDi = $('#optJiadi').checked;
     cfg.voice = $('#optVoice').checked;
+    cfg.sfx = $('#optSfx') ? $('#optSfx').checked : (cfg.sfx !== false);
     cfg.music = $('#optMusic').checked;
     cfg.cap = +$('#optCap').value;
     cfg.timeLimit = +$('#optTime').value;
     cfg.speed = $('#optSpeed').value;
-    localStorage.setItem('scmj_cfg', JSON.stringify(cfg));
+    saveCfg();
   }
 
   const isCompactLandscape = () => window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 560px)').matches;
@@ -371,8 +469,7 @@
     const showPanel = compact ? drawerOpen : cfg.hint;
     set('hint', compact ? drawerOpen : cfg.hint);
     set('auto', !!(game && game.auto));
-    set('sfx', MJ.Audio.sfxOn);
-    set('music', MJ.Audio.musicOn);
+    syncSoundUI();
     const micBtn = $('#topMic');
     if (micBtn) {
       micBtn.style.display = game && game.isOnline ? '' : 'none';
@@ -389,9 +486,8 @@
   // ===== 单机启动 =====
   async function startSolo() {
     readCfg();
+    applyAudioState(false);
     MJ.Audio.init();
-    MJ.Audio.voiceOn = cfg.voice;
-    MJ.Audio.setMusic(cfg.music);
     $('#lobby').classList.remove('show');
     drawerOpen = false;
     game = new MJ.Game(cfg, ui);
@@ -495,9 +591,8 @@
     if (!MJ.Auth.user) { setJoinBusy(false); pendingRoomAfterAuth = code; openAuth('login'); return; }
     setJoinBusy(true, fromCreate ? 'create' : 'join');
     ui.toast && ui.toast(`正在进入房间 ${code}…`);
+    applyAudioState(false);
     MJ.Audio.init();
-    MJ.Audio.voiceOn = cfg.voice;
-    MJ.Audio.setMusic(cfg.music);
     if (game) game.abort();
     saveLastRoom(code);
     history.replaceState(null, '', `?room=${code}`);
@@ -627,9 +722,23 @@
   $('#topbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-top]');
     if (!b) return;
+    const k = b.dataset.top;
+    if (k === 'sfx') {
+      const next = !(cfg.sfx !== false || cfg.voice);
+      cfg.sfx = next;
+      cfg.voice = next;
+      applyAudioState(false);
+      if (next) { MJ.Audio.init(); MJ.Audio.button(); }
+      return;
+    }
+    if (k === 'music') {
+      cfg.music = !cfg.music;
+      applyAudioState(cfg.music);
+      if (cfg.music) MJ.Audio.button();
+      return;
+    }
     MJ.Audio.init();
     MJ.Audio.button();
-    const k = b.dataset.top;
     if (k === 'lobby') {
       if (game && game.isOnline && game.phase !== 'lobby' && game.phase !== 'end') {
         $('#exitModal').classList.add('show');
@@ -650,19 +759,12 @@
       } else {
         cfg.hint = !cfg.hint;
         if (game) game.cfg.hint = cfg.hint;
-        localStorage.setItem('scmj_cfg', JSON.stringify(cfg));
+        saveCfg();
       }
       syncTop();
       if (game) { ui.render(); if (ui.hintOpen && game.pending && !game.auto) ui.runAdvisor(game.pending); }
     } else if (k === 'auto') {
       if (game) { game.setAuto(!game.auto); ui.render(); }
-      syncTop();
-    } else if (k === 'sfx') {
-      MJ.Audio.sfxOn = !MJ.Audio.sfxOn;
-      MJ.Audio.voiceOn = MJ.Audio.sfxOn && cfg.voice;
-      syncTop();
-    } else if (k === 'music') {
-      MJ.Audio.setMusic(!MJ.Audio.musicOn);
       syncTop();
     } else if (k === 'chat') {
       const pop = $('#chatPop');
