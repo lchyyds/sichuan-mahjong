@@ -62,16 +62,48 @@
   }
 
   // ===== 登录 / 注册弹窗 =====
+  const CRED_KEY = 'scmj_saved_cred';
+  function loadSavedCred() {
+    try {
+      const raw = localStorage.getItem(CRED_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      return d && typeof d.username === 'string' ? d : null;
+    } catch { return null; }
+  }
+  function saveCred(username, password, remember) {
+    try {
+      if (remember) localStorage.setItem(CRED_KEY, JSON.stringify({ username, password }));
+      else localStorage.removeItem(CRED_KEY);
+    } catch {}
+  }
+
   let authMode = 'login';
   let selAvatar = 'assets/avatar_player.jpg';
   function openAuth(mode) {
     authMode = mode || 'login';
     document.querySelectorAll('[data-at]').forEach((b) => b.classList.toggle('on', b.dataset.at === authMode));
     $('#regExtra').style.display = authMode === 'register' ? '' : 'none';
+    $('#aPass').setAttribute('autocomplete', authMode === 'register' ? 'new-password' : 'current-password');
     $('#authSubmit').textContent = authMode === 'register' ? '注册并登录' : '登 录';
     $('#authErr').textContent = '';
+    if (authMode === 'login') {
+      const saved = loadSavedCred();
+      if (saved) {
+        $('#aUser').value = saved.username || '';
+        $('#aPass').value = saved.password || '';
+        $('#aRemember').checked = true;
+      } else {
+        $('#aRemember').checked = true;
+      }
+    }
     $('#authModal').classList.add('show');
   }
+  $('#aRemember').onchange = () => {
+    if (!$('#aRemember').checked) {
+      try { localStorage.removeItem(CRED_KEY); } catch {}
+    }
+  };
   document.querySelectorAll('[data-at]').forEach((b) => (b.onclick = () => openAuth(b.dataset.at)));
   $('#authClose').onclick = () => { pendingRoomAfterAuth = null; $('#authModal').classList.remove('show'); };
   $('#authModal').onclick = (e) => { if (e.target.id === 'authModal') { pendingRoomAfterAuth = null; $('#authModal').classList.remove('show'); } };
@@ -96,6 +128,7 @@
       } else {
         await MJ.Auth.login({ username, password });
       }
+      saveCred(username, password, $('#aRemember').checked);
       $('#authModal').classList.remove('show');
       renderAcctBar();
       const code = pendingRoomAfterAuth;
