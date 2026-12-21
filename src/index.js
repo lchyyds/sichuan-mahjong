@@ -20,6 +20,80 @@ function randomRoomCode() {
   return String(1000 + (arr[0] % 9000));
 }
 
+const DEFAULT_STUN = [
+  { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
+];
+const TURN_TTL_SEC = 14400; // 4h short-lived credentials
+let turnCookie; // Warm-isolate cookie for k1 TURN keys (key-scoped, not user-scoped)
+
+export async function handleTurn(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return json({ error: "请先登录后再使用语音" }, 401);
+
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+    return new Response(JSON.stringify({ iceServers: DEFAULT_STUN, turn: false }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  try {
+    const headers = {
+      Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`,
+      "Content-Type": "application/json",
+    };
+    if (turnCookie) headers.Cookie = turnCookie;
+
+    const resp = await fetch(
+      `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ttl: TURN_TTL_SEC,
+          customIdentifier: `u_${String(user.id).slice(0, 48)}`,
+        }),
+      }
+    );
+
+    if (!resp.ok) {
+      turnCookie = undefined;
+      console.log(JSON.stringify({ level: "error", event: "turn_cred_failed", status: resp.status }));
+      return new Response(JSON.stringify({ iceServers: DEFAULT_STUN, turn: false, fallback: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+
+    const setCookie = resp.headers.get("Set-Cookie");
+    if (setCookie) turnCookie = setCookie.split(";")[0];
+
+    const data = await resp.json();
+    if (!data || !Array.isArray(data.iceServers) || !data.iceServers.length) {
+      console.log(JSON.stringify({ level: "error", event: "turn_cred_empty" }));
+      return new Response(JSON.stringify({ iceServers: DEFAULT_STUN, turn: false, fallback: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+
+    return new Response(
+      JSON.stringify({ iceServers: data.iceServers, turn: true, ttl: TURN_TTL_SEC }),
+      {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+      }
+    );
+  } catch (err) {
+    turnCookie = undefined;
+    console.log(JSON.stringify({ level: "error", event: "turn_cred_error", err: String(err && err.message ? err.message : err) }));
+    return new Response(JSON.stringify({ iceServers: DEFAULT_STUN, turn: false, fallback: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+}
+
 function getRoomNamespace(env, ctx) {
   // Use ctx.exports.MahjongRoom when running under cf (preview-isolated), or env.ROOMS if bound
   if (ctx && ctx.exports && ctx.exports.MahjongRoom) return ctx.exports.MahjongRoom;
@@ -59,6 +133,9 @@ export default {
       }
       if (pathname === "/api/solo/record" && method === "POST") {
         return await handleRecordSolo(request, env);
+      }
+      if (pathname === "/api/turn" && method === "GET") {
+        return await handleTurn(request, env);
       }
 
       // ===== Online Room API =====

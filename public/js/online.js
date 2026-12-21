@@ -170,8 +170,9 @@
             onToast: (msg) => this.ui && this.ui.toast && this.ui.toast(msg),
             onState: (micOn, speakerOn, speakingList) => {
               this.speakingSeats = new Set(speakingList || []);
+              this.players.forEach((p) => { if (p) p.speaking = this.speakingSeats.has(p.srvSeat); });
               if (this.cb.onVoiceState) this.cb.onVoiceState(micOn, speakerOn, this.speakingSeats);
-              if (this.phase === "play") this.ui.renderAvatars();
+              if (this.phase === "play" || this.phase === "swap" || this.phase === "dingque") this.ui.renderAvatars();
             },
           })
         : null;

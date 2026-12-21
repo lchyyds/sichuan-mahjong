@@ -1,20 +1,24 @@
-/* 好友房 P2P 实时语音聊天（WebRTC Mesh Audio，信令复用房间 WebSocket，0 额外服务器费用） */
+/* 好友房实时语音聊天（WebRTC Mesh Audio + Cloudflare Realtime TURN 中继 + Perfect Negotiation 防撞车） */
 (function () {
   const MJ = window.MJ;
 
-  const ICE_CONFIG = {
+  const STUN_FALLBACK = {
     iceServers: [
-      { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] },
+      { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443", "stun:stun.l.google.com:19302"] },
     ],
+    iceTransportPolicy: "all",
   };
+  const ICE_CACHE_TURN_MS = 2 * 3600 * 1000; // TURN 凭证 4h 有效，2h 后自动续签
+  const ICE_CACHE_FALLBACK_MS = 30 * 1000;
 
   MJ.Voice = class VoiceChat {
     constructor(game, callbacks) {
       this.game = game;
       this.cb = callbacks || {};
-      this.peers = new Map(); // srvSeat -> RTCPeerConnection
+      this.peers = new Map(); // srvSeat -> { pc, polite, makingOffer, ignoreOffer, pendingCandidates, retries, restartTimer }
+      this.sigQueues = new Map(); // srvSeat -> Promise chain
       this.audios = new Map(); // srvSeat -> HTMLAudioElement
-      this.analysers = new Map(); // srvSeat -> { ctx, analyser, buf }
+      this.analysers = new Map(); // srvSeat -> { analyser, buf }
       this.localStream = null;
       this.audioCtx = null;
       this.micOn = false;
@@ -22,11 +26,55 @@
       this.speaking = new Set(); // srvSeat set
       this.vadIv = null;
       this.closed = false;
+      this.iceConfig = null;
+      this.iceExpiresAt = 0;
+      this.icePromise = null;
+      this.turnActive = false;
       this.startVAD();
     }
 
     supported() {
       return typeof RTCPeerConnection !== "undefined" && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    }
+
+    async loadIceConfig(force = false) {
+      if (!force && this.iceConfig && Date.now() < this.iceExpiresAt) {
+        return this.iceConfig;
+      }
+      if (this.icePromise) return this.icePromise;
+      this.icePromise = (async () => {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+        try {
+          const res = await fetch("/api/turn", {
+            credentials: "same-origin",
+            cache: "no-store",
+            signal: ctrl ? ctrl.signal : undefined,
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (!data || !Array.isArray(data.iceServers) || !data.iceServers.length) {
+            throw new Error("empty iceServers");
+          }
+          this.turnActive = !!data.turn;
+          this.iceConfig = {
+            iceServers: data.iceServers,
+            iceTransportPolicy: "all",
+          };
+          this.iceExpiresAt = Date.now() + (this.turnActive ? ICE_CACHE_TURN_MS : ICE_CACHE_FALLBACK_MS);
+          return this.iceConfig;
+        } catch (err) {
+          console.warn("voice turn fetch fallback to STUN:", err && err.message ? err.message : err);
+          this.turnActive = false;
+          this.iceConfig = STUN_FALLBACK;
+          this.iceExpiresAt = Date.now() + ICE_CACHE_FALLBACK_MS;
+          return this.iceConfig;
+        } finally {
+          if (timer) clearTimeout(timer);
+          this.icePromise = null;
+        }
+      })();
+      return this.icePromise;
     }
 
     async toggleMic() {
@@ -51,16 +99,20 @@
         }
       }
       this.setMicEnabled(true);
-      // Add track to existing peers and renegotiate cleanly
-      const track = this.localStream.getAudioTracks()[0];
-      for (const [srv, pc] of this.peers.entries()) {
-        const sender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
-        if (sender) sender.replaceTrack(track).catch(() => {});
-        else if (track) {
-          pc.addTrack(track, this.localStream);
-          this.negotiate(srv, pc);
+      // Warm up TURN credentials and attach audio track to all active peers
+      await this.loadIceConfig();
+      const track = this.localStream && this.localStream.getAudioTracks()[0];
+      if (!track) return this.micOn;
+      for (const [srv, peer] of this.peers.entries()) {
+        const sender = peer.pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+        if (sender) {
+          sender.replaceTrack(track).catch(() => {});
+        } else {
+          peer.pc.addTrack(track, this.localStream);
+          this.negotiate(srv, peer);
         }
       }
+      if (this.game.state) this.syncPeers(this.game.state);
       return true;
     }
 
@@ -102,7 +154,7 @@
         if (!p.isAI && p.online && p.seat !== mySeat) {
           activeHumans.add(p.seat);
           if (!this.peers.has(p.seat)) {
-            this.createPeer(p.seat, mySeat > p.seat);
+            this.ensurePeer(p.seat, mySeat > p.seat);
           }
         }
       }
@@ -111,9 +163,27 @@
       }
     }
 
-    createPeer(srvSeat, shouldOffer) {
-      const pc = new RTCPeerConnection(ICE_CONFIG);
-      this.peers.set(srvSeat, pc);
+    async ensurePeer(srvSeat, shouldOffer) {
+      const existing = this.peers.get(srvSeat);
+      if (existing) return existing;
+      const iceConfig = await this.loadIceConfig();
+      if (this.closed) return null;
+      const again = this.peers.get(srvSeat);
+      if (again) return again;
+
+      const mySeat = this.game.mySrvSeat;
+      const pc = new RTCPeerConnection(iceConfig);
+      const peer = {
+        pc,
+        polite: mySeat < srvSeat,
+        makingOffer: false,
+        ignoreOffer: false,
+        needsRenegotiate: false,
+        pendingCandidates: [],
+        retries: 0,
+        restartTimer: null,
+      };
+      this.peers.set(srvSeat, peer);
 
       if (this.localStream) {
         for (const t of this.localStream.getAudioTracks()) {
@@ -122,7 +192,7 @@
       }
 
       pc.onicecandidate = (e) => {
-        if (e.candidate) {
+        if (e.candidate && !this.closed) {
           this.game.send({ type: "rtc", toSeat: srvSeat, data: { candidate: e.candidate } });
         }
       };
@@ -145,45 +215,125 @@
         this.setupAnalyser(srvSeat, stream);
       };
 
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "failed") {
-          this.closePeer(srvSeat);
+      const onStateChange = () => {
+        if (this.closed || this.peers.get(srvSeat) !== peer) return;
+        const st = pc.connectionState || pc.iceConnectionState;
+        if (st === "connected" || st === "completed") {
+          peer.retries = 0;
+          clearTimeout(peer.restartTimer);
+          peer.restartTimer = null;
+        } else if (st === "failed" || st === "disconnected") {
+          if (st === "disconnected" && peer.restartTimer) return;
+          clearTimeout(peer.restartTimer);
+          peer.restartTimer = setTimeout(() => {
+            peer.restartTimer = null;
+            if (this.closed || this.peers.get(srvSeat) !== peer) return;
+            const cur = pc.connectionState || pc.iceConnectionState;
+            if (cur === "connected" || cur === "completed") return;
+            if (peer.retries < 2) {
+              peer.retries++;
+              this.tryIceRestart(srvSeat, peer);
+            } else if (cur === "failed") {
+              this.closePeer(srvSeat);
+              this.cb.onToast && this.cb.onToast("语音连接不稳定，可点击闭麦后重新开麦重连");
+            }
+          }, st === "failed" ? 400 : 2500);
         }
       };
+      pc.onconnectionstatechange = onStateChange;
+      pc.oniceconnectionstatechange = onStateChange;
 
       if (shouldOffer) {
-        this.negotiate(srvSeat, pc);
+        this.negotiate(srvSeat, peer);
       }
-      return pc;
+      return peer;
     }
 
-    async negotiate(srvSeat, pc) {
+    async tryIceRestart(srvSeat, peer) {
+      if (this.closed || this.peers.get(srvSeat) !== peer) return;
       try {
-        const offer = await pc.createOffer({ offerToReceiveAudio: true });
+        const freshCfg = await this.loadIceConfig(true);
+        if (this.closed || this.peers.get(srvSeat) !== peer) return;
+        if (typeof peer.pc.setConfiguration === "function") {
+          peer.pc.setConfiguration(freshCfg);
+        }
+        await this.negotiate(srvSeat, peer, { iceRestart: true });
+      } catch (e) {
+        console.warn("voice ice restart err", e);
+      }
+    }
+
+    async negotiate(srvSeat, peer, opts) {
+      const pc = peer && peer.pc;
+      if (!pc || this.closed || this.peers.get(srvSeat) !== peer) return;
+      if (peer.makingOffer || pc.signalingState !== "stable") {
+        peer.needsRenegotiate = true;
+        return;
+      }
+      try {
+        peer.makingOffer = true;
+        peer.needsRenegotiate = false;
+        const offerOpts = Object.assign({ offerToReceiveAudio: true }, opts || {});
+        const offer = await pc.createOffer(offerOpts);
+        if (this.closed || this.peers.get(srvSeat) !== peer) return;
+        if (pc.signalingState !== "stable") {
+          peer.needsRenegotiate = true;
+          return;
+        }
         await pc.setLocalDescription(offer);
         this.game.send({ type: "rtc", toSeat: srvSeat, data: { sdp: pc.localDescription } });
       } catch (e) {
         console.warn("voice offer err", e);
+      } finally {
+        peer.makingOffer = false;
       }
     }
 
-    async handleSignal(fromSeat, data) {
+    handleSignal(fromSeat, data) {
       if (this.closed || !data) return;
-      let pc = this.peers.get(fromSeat);
-      if (!pc) pc = this.createPeer(fromSeat, false);
-      try {
-        if (data.sdp) {
-          await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-          if (data.sdp.type === "offer") {
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            this.game.send({ type: "rtc", toSeat: fromSeat, data: { sdp: pc.localDescription } });
-          }
-        } else if (data.candidate) {
-          await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      const prev = this.sigQueues.get(fromSeat) || Promise.resolve();
+      const next = prev
+        .then(() => this._processSignal(fromSeat, data))
+        .catch((e) => console.warn("voice signal err", e));
+      this.sigQueues.set(fromSeat, next);
+    }
+
+    async _processSignal(fromSeat, data) {
+      if (this.closed || !data) return;
+      const peer = await this.ensurePeer(fromSeat, false);
+      if (!peer || this.closed) return;
+      const pc = peer.pc;
+
+      if (data.sdp) {
+        const desc = new RTCSessionDescription(data.sdp);
+        const offerCollision = desc.type === "offer" && (peer.makingOffer || pc.signalingState !== "stable");
+        peer.ignoreOffer = !peer.polite && offerCollision;
+        if (peer.ignoreOffer) return;
+
+        await pc.setRemoteDescription(desc);
+        // Flush any ICE candidates that arrived before remoteDescription was applied
+        while (peer.pendingCandidates.length) {
+          const c = peer.pendingCandidates.shift();
+          try { await pc.addIceCandidate(new RTCIceCandidate(c)); } catch {}
         }
-      } catch (e) {
-        console.warn("voice signal err", e);
+        if (desc.type === "offer") {
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          this.game.send({ type: "rtc", toSeat: fromSeat, data: { sdp: pc.localDescription } });
+        }
+        if (peer.needsRenegotiate && pc.signalingState === "stable") {
+          this.negotiate(fromSeat, peer);
+        }
+      } else if (data.candidate) {
+        if (!pc.remoteDescription) {
+          if (peer.pendingCandidates.length < 64) peer.pendingCandidates.push(data.candidate);
+          return;
+        }
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } catch (err) {
+          if (!peer.ignoreOffer) throw err;
+        }
       }
     }
 
@@ -223,8 +373,13 @@
     }
 
     closePeer(srvSeat) {
-      const pc = this.peers.get(srvSeat);
-      if (pc) { try { pc.close(); } catch {} this.peers.delete(srvSeat); }
+      const peer = this.peers.get(srvSeat);
+      if (peer) {
+        clearTimeout(peer.restartTimer);
+        try { peer.pc.close(); } catch {}
+        this.peers.delete(srvSeat);
+      }
+      this.sigQueues.delete(srvSeat);
       const audio = this.audios.get(srvSeat);
       if (audio) { audio.srcObject = null; audio.remove(); this.audios.delete(srvSeat); }
       this.analysers.delete(srvSeat);

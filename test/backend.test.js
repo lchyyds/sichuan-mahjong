@@ -348,3 +348,56 @@ assert.equal(aliceAfter.score, 12 + room.room.players[0].delta);
 assert.equal(bobAfter.score, room.room.players[1].delta);
 
 console.log(`✅ Online Durable Object room full game finished in ${steps} steps! Zero-sum=0, anti-cheat verified, D1 persisted (Alice=${aliceAfter.score}, Bob=${bobAfter.score})!`);
+
+// ===== 3. /api/turn auth + STUN fallback + TURN credential generation =====
+const { handleTurn } = await import("../src/index.js");
+
+// Unauthenticated request rejected with 401
+const rTurnUnauth = await handleTurn(makeReq("/api/turn", "GET"), env);
+assert.equal(rTurnUnauth.status, 401);
+
+// Logged-in request without TURN secrets falls back cleanly to STUN
+const rTurnFallback = await handleTurn(makeReq("/api/turn", "GET", null, cookieB), env);
+assert.equal(rTurnFallback.status, 200);
+assert.equal(rTurnFallback.headers.get("Cache-Control"), "no-store");
+const dTurnFb = await rTurnFallback.json();
+assert.equal(dTurnFb.turn, false);
+assert(Array.isArray(dTurnFb.iceServers) && dTurnFb.iceServers.length >= 1);
+
+// Logged-in request with TURN secrets calls Cloudflare Realtime TURN API and returns iceServers
+const origFetch = globalThis.fetch;
+let seenUrl = "";
+let seenAuth = "";
+let seenCookie = "";
+globalThis.fetch = async (url, init) => {
+  seenUrl = String(url);
+  seenAuth = init.headers.Authorization;
+  seenCookie = init.headers.Cookie || "";
+  return new OrigResponse(JSON.stringify({
+    iceServers: [
+      { urls: ["stun:stun.cloudflare.com:3478"] },
+      { urls: ["turn:turn.cloudflare.com:3478?transport=udp"], username: "u1", credential: "p1" },
+    ],
+  }), {
+    status: 201,
+    headers: { "Content-Type": "application/json", "Set-Cookie": "cf_turn=abc; Path=/; HttpOnly" },
+  });
+};
+try {
+  const turnEnv = { DB: env.DB, TURN_KEY_ID: "kid123", TURN_KEY_API_TOKEN: "k1_secret" };
+  const rTurnOk1 = await handleTurn(makeReq("/api/turn", "GET", null, cookieB), turnEnv);
+  assert.equal(rTurnOk1.status, 200);
+  const dTurnOk1 = await rTurnOk1.json();
+  assert.equal(dTurnOk1.turn, true);
+  assert.equal(dTurnOk1.iceServers.length, 2);
+  assert(seenUrl.includes("/v1/turn/keys/kid123/credentials/generate-ice-servers"));
+  assert.equal(seenAuth, "Bearer k1_secret");
+
+  // Second call reuses warm-isolate turn cookie
+  const rTurnOk2 = await handleTurn(makeReq("/api/turn", "GET", null, cookieB), turnEnv);
+  assert.equal(rTurnOk2.status, 200);
+  assert.equal(seenCookie, "cf_turn=abc");
+} finally {
+  globalThis.fetch = origFetch;
+}
+console.log("✅ /api/turn auth (401), STUN fallback, TURN credential generation & cookie reuse passed!");
