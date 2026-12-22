@@ -487,7 +487,7 @@
       micBtn.style.display = game && game.isOnline ? '' : 'none';
       const micOn = !!(game && game.voice && game.voice.micOn);
       micBtn.classList.toggle('on', micOn);
-      micBtn.textContent = micOn ? '🎤 已开麦' : '🎤 闭麦';
+      micBtn.innerHTML = micOn ? '🎤<span class="tb-l">开麦</span>' : '🎤<span class="tb-l">闭麦</span>';
     }
     ui.hintOpen = showPanel;
     ui.fit();
