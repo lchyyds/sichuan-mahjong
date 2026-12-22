@@ -11,10 +11,10 @@ if ! command -v node >/dev/null 2>&1 || [ "$(node -v | cut -d'.' -f1 | tr -d 'v'
 fi
 apt-get install -y nginx
 
-# 2. Install ws dependency cleanly inside app directory
+# 2. Install ws dependency cleanly inside app directory (China mirror for fast Shanghai install)
 cd "$APP_DIR"
 if [ ! -d node_modules/ws ]; then
-  npm install --no-save ws
+  npm install --no-save --registry=https://registry.npmmirror.com ws || npm install --no-save ws
 fi
 
 # 3. Import D1 snapshot once if provided
