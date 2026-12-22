@@ -303,6 +303,19 @@ body.hint-closed #hint { display: none; }
 .sound-fab:hover { background: rgba(242,201,107,.18); color: #fff6dc; }
 .sound-fab.is-muted { background: rgba(112,26,26,.78); color: #ffd4d4; box-shadow: inset 0 0 0 1px rgba(255,120,120,.55), 0 4px 14px rgba(0,0,0,.32); }
 
+/* 实时在线人数胶囊（大厅 / 牌桌顶栏 / 好友房共用） */
+.online-pill { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: rgba(14,28,20,.64); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #d8f8e3; font-size: 12px; font-weight: 500; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(96,230,148,.34), 0 4px 14px rgba(0,0,0,.28); flex: none; }
+.online-pill b { color: #7dff9d; font-weight: 700; font-variant-numeric: tabular-nums; }
+.top-online { min-height: 34px; padding: 4px 9px; gap: 4px; font-size: 12px; }
+.online-inline { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; color: #9cf5ba; font-size: 11.5px; }
+.online-inline b { color: #7dff9d; font-variant-numeric: tabular-nums; }
+.live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2ee87a; box-shadow: 0 0 8px #2ee87a; flex: none; animation: livepulse 1.8s ease-in-out infinite; }
+@keyframes livepulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.85); } }
+@media (max-width: 600px) {
+  .online-pill { padding: 5px 8px; font-size: 11px; gap: 4px; }
+  .top-online { min-height: 34px; padding: 0 5px; font-size: 11px; }
+}
+
 /* 中央主体：标题与按钮开放呼吸，仅交互设置区使用唯一一层烟熏胡桃木磨砂玻璃面板 */
 .lb-card { position: relative; width: 560px; max-width: 92vw; max-height: calc(100dvh - 54px); margin-top: 26px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 8px 14px; background: none; border: none; border-radius: 0; box-shadow: none; scrollbar-width: none; }
 .lb-card::-webkit-scrollbar { display: none; }

@@ -120,6 +120,22 @@ export default {
         return json({ ok: true, ts: Date.now() });
       }
 
+      // ===== Global Online Presence Count (anonymous, zero D1 writes) =====
+      if (pathname === "/api/online" || pathname === "/api/online/leave") {
+        const ns = getRoomNamespace(env, ctx);
+        const stub = ns.getByName("__presence__");
+        const cid = url.searchParams.get("cid") || "";
+        const leave = pathname.endsWith("/leave") || url.searchParams.get("leave") === "1";
+        const q = new URLSearchParams();
+        if (cid) q.set("cid", cid);
+        if (leave) q.set("leave", "1");
+        const res = await stub.fetch(new Request(`https://presence.internal/presence?${q.toString()}`));
+        return new Response(res.body, {
+          status: res.status,
+          headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+        });
+      }
+
       // ===== Auth API =====
       if (pathname === "/api/auth/register" && method === "POST") {
         return await handleRegister(request, env);

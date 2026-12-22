@@ -444,3 +444,14 @@ try {
   globalThis.fetch = origFetch;
 }
 console.log("✅ /api/turn auth (401), STUN fallback, TURN credential generation & cookie reuse passed!");
+
+// ===== 5. Global presence counter (reserved "__presence__" instance, zero SQLite writes) =====
+const presRoom = new MahjongRoom(createMockDOState(), env);
+const p1 = await (await presRoom.fetch(new Request("https://presence.internal/presence?cid=client_aaa111"))).json();
+const p2 = await (await presRoom.fetch(new Request("https://presence.internal/presence?cid=client_bbb222"))).json();
+assert.equal(p1.online, 1);
+assert.equal(p2.online, 2);
+const pLeave = await (await presRoom.fetch(new Request("https://presence.internal/presence?leave=1&cid=client_aaa111"))).json();
+assert.equal(pLeave.online, 1);
+assert.equal(presRoom.room, null, "Presence endpoint must never initialize or write room SQLite state");
+console.log("✅ Global online presence counter (join/count/leave/no-SQLite) passed!");

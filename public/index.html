@@ -8,12 +8,13 @@
 <meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='4' width='52' height='56' rx='10' fill='%23fff8e7' stroke='%230e7a48' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23d62828' font-family='serif' font-weight='bold'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=4.0">
+<link rel="stylesheet" href="css/style.css?v=4.1">
 </head>
 <body>
 <div id="app">
   <div id="stageWrap">
     <div id="topbar">
+      <span class="online-pill top-online" id="topOnline" title="当前游戏实时在线人数"><i class="live-dot"></i><b>--</b><span class="tb-l">人</span></span>
       <button data-top="lobby" title="返回大厅">🏠<span class="tb-l">大厅</span></button>
       <button data-top="mic" id="topMic" style="display:none" title="实时语音麦克风">🎤 闭麦</button>
       <button data-top="chat" id="topChat" title="牌桌聊天"><span class="chat-ico-wrap">💬<i id="chatDot" class="chat-dot" style="display:none"></i></span><span class="tb-l">聊天</span></button>
@@ -69,6 +70,7 @@
   <div class="lb-bg"></div>
   <div class="lb-top-row">
     <div id="acctBar" class="acct-bar"></div>
+    <span class="online-pill" id="lobbyOnline" title="当前游戏实时在线人数"><i class="live-dot"></i>在线 <b>--</b> 人</span>
     <button type="button" class="sound-fab" id="btnLobbySound" title="声音与音乐设置">🔊 声音</button>
   </div>
   <div class="lb-card">
@@ -173,7 +175,7 @@
 <div id="roomModal" class="overlay">
   <div class="rules-card room-card">
     <div class="rm-head">
-      <div><small>房间号</small><b id="rmCode">----</b></div>
+      <div><small>房间号 <span class="online-inline" id="rmOnline"><i class="live-dot"></i>全服在线 <b>--</b></span></small><b id="rmCode">----</b></div>
       <div class="rm-head-btns">
         <button class="pill ghost" id="rmSound" title="声音与音乐设置">🔊 声音</button>
         <button class="pill ghost" id="rmChatBtn" title="牌桌聊天">💬 聊天</button>
@@ -313,6 +315,6 @@
 <script src="js/voice.js?v=3.1"></script>
 <script src="js/online.js?v=4.0"></script>
 <script src="js/ui.js?v=4.0"></script>
-<script src="js/main.js?v=4.0"></script>
+<script src="js/main.js?v=4.1"></script>
 </body>
 </html>

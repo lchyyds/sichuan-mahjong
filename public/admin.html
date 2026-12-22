@@ -168,18 +168,21 @@
 
   async function loadAll() {
     try {
-      const ov = await api('/api/admin/overview');
+      const [ov, on] = await Promise.all([
+        api('/api/admin/overview'),
+        api('/api/online').catch(() => ({ online: 0 })),
+      ]);
       $('#gateBox').style.display = 'none';
       $('#dash').style.display = '';
       $('#adminWho').textContent = `当前管理员：${ov.me.nickname} (${ov.me.username})`;
       const s = ov.stats;
       $('#kpiGrid').innerHTML = [
+        ['当前在线', on.online ?? 0, '实时心跳人数'],
         ['注册玩家', s.totalUsers, `24h 新增 +${s.newUsers24h}`],
         ['总对局数', s.totalMatches, `24h 新增 +${s.matches24h}`],
         ['好友房对局', s.roomMatches, '联网真人/AI'],
         ['单机对局', s.soloMatches, '本地结算上报'],
         ['有效会话', s.activeSessions, '30天内登录态'],
-        ['默认初始筹码', ov.defaultScore, '新用户与牌桌默认'],
       ].map(([l, v, sub]) => `<div class="kpi"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`).join('');
       await Promise.all([loadUsers($('#userQ').value.trim()), loadMatches()]);
     } catch (err) {

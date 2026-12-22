@@ -131,6 +131,7 @@ export class MahjongRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.room = null;
+    this.presence = new Map(); // clientId -> lastSeenMs (only used by reserved "__presence__" instance)
     this.ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS room_state (key TEXT PRIMARY KEY, val TEXT NOT NULL)"
@@ -980,6 +981,32 @@ export class MahjongRoom extends DurableObject {
   // ===== HTTP / WebSocket entry =====
   async fetch(request) {
     const url = new URL(request.url);
+
+    // Lightweight global online counter on reserved singleton "__presence__" (never touches SQLite)
+    if (url.pathname === "/presence") {
+      const now = Date.now();
+      const TTL_MS = 65_000;
+      const cid = (url.searchParams.get("cid") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+      const isLeave = url.searchParams.get("leave") === "1" || request.method === "DELETE";
+      if (cid.length >= 8) {
+        if (isLeave) this.presence.delete(cid);
+        else {
+          this.presence.set(cid, now);
+          if (this.presence.size > 5000) {
+            const firstKey = this.presence.keys().next().value;
+            if (firstKey !== undefined) this.presence.delete(firstKey);
+          }
+        }
+      }
+      for (const [k, ts] of this.presence.entries()) {
+        if (now - ts > TTL_MS) this.presence.delete(k);
+      }
+      return Response.json(
+        { online: this.presence.size },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     const code = url.searchParams.get("code") || "0000";
     if (!this.room) {
       this.room = emptyRoom(code);

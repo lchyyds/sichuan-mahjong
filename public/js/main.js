@@ -883,6 +883,45 @@
     } else if (k === 'rules') $('#rules').classList.add('show');
   });
 
+  // ===== 全服实时在线人数心跳（匿名，零数据库写入） =====
+  function getClientId() {
+    try {
+      let id = sessionStorage.getItem('scmj_cid');
+      if (!id || id.length < 8) {
+        id = (crypto && crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2))).replace(/[^a-zA-Z0-9_-]/g, '');
+        sessionStorage.setItem('scmj_cid', id);
+      }
+      return id;
+    } catch {
+      return 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    }
+  }
+  const clientId = getClientId();
+  function renderOnlineCount(n) {
+    const num = Math.max(0, Number(n) || 0);
+    const l = $('#lobbyOnline b');
+    if (l) l.textContent = String(num);
+    const t = $('#topOnline b');
+    if (t) t.textContent = String(num);
+    const r = $('#rmOnline b');
+    if (r) r.textContent = String(num);
+  }
+  async function pingPresence() {
+    if (location.protocol === 'file:') return;
+    try {
+      const res = await fetch(`/api/online?cid=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (d && typeof d.online === 'number') renderOnlineCount(d.online);
+    } catch {}
+  }
+  pingPresence();
+  setInterval(() => { if (!document.hidden) pingPresence(); }, 25000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pingPresence(); });
+  window.addEventListener('pagehide', () => {
+    try { navigator.sendBeacon && navigator.sendBeacon(`/api/online/leave?cid=${encodeURIComponent(clientId)}`); } catch {}
+  });
+
   // ===== 初始化：检查后端登录态 & 自动识别邀请链接 ?room=XXXX =====
   syncTop();
   renderAcctBar();
