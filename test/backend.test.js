@@ -455,3 +455,18 @@ const pLeave = await (await presRoom.fetch(new Request("https://presence.interna
 assert.equal(pLeave.online, 1);
 assert.equal(presRoom.room, null, "Presence endpoint must never initialize or write room SQLite state");
 console.log("✅ Global online presence counter (join/count/leave/no-SQLite) passed!");
+
+// ===== 6. Stale offline lobby seat cleanup =====
+const ghostRoom = new MahjongRoom(createMockDOState(), env);
+const gWs = await (async () => {
+  const req = new Request("https://room.internal/ws?code=9999", {
+    headers: { Upgrade: "websocket", "x-user-id": d1.user.id, "x-user-nick": encodeURIComponent("幽灵测试"), "x-profile-complete": "1" },
+  });
+  await ghostRoom.fetch(req);
+  return ghostRoom.ctx.getWebSockets()[0];
+})();
+gWs._closed = true;
+ghostRoom.room.players[0].offlineAt = Date.now() - 15_000;
+const gInfo = await (await ghostRoom.fetch(new Request("https://room.internal/info?code=9999"))).json();
+assert.equal(gInfo.humans, 0, "Stale offline ghost seat in lobby should be auto-evicted");
+console.log("✅ Stale offline lobby ghost-seat auto-cleanup passed!");

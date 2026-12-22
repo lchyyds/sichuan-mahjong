@@ -569,19 +569,31 @@
     const isHost = !!st.isHost;
     const seatsEl = $('#rmSeats');
     seatsEl.innerHTML = st.players.map((p) => {
+      const isMe = p.seat === st.mySeat;
+      const role = p.userId === st.hostId ? '👑 房主 · ' : '';
+      const onlineBadge = p.online
+        ? `<span class="rm-tag on">${role}在线</span>`
+        : `<span class="rm-tag off">${role}离线</span>`;
+      const kickBtn = isHost && !p.isAI && !p.online && st.phase === 'lobby'
+        ? `<button type="button" class="rm-kick" data-rmkick="${p.seat}">移出</button>`
+        : '';
       const tag = p.isAI
         ? (isHost
             ? `<select data-rmlv="${p.seat}">${MJ.AI.LEVELS.map((n, k) => `<option value="${k}" ${p.level === k ? 'selected' : ''}>AI · ${n}</option>`).join('')}</select>`
             : `<span class="rm-tag ai">AI · ${MJ.AI.LEVELS[p.level]}</span>`)
-        : `<span class="rm-tag ${p.online ? 'on' : 'off'}">${p.userId === st.hostId ? '👑 房主' : (p.online ? '在线' : '离线')}</span>`;
-      return `<div class="rm-seat ${p.isAI ? 'ai' : 'human'}">
+        : `${onlineBadge}${kickBtn}`;
+      return `<div class="rm-seat ${p.isAI ? 'ai' : 'human'} ${isMe ? 'is-me' : ''} ${!p.isAI && !p.online ? 'is-off' : ''}">
+        ${isMe ? '<i class="rm-me-badge">我</i>' : ''}
         <img src="${esc(p.avatar)}" onerror="this.remove()">
-        <b>${esc(p.name)}</b>
+        <b>${esc(p.name)}${isMe ? ' (我)' : ''}</b>
         ${tag}
       </div>`;
     }).join('');
     seatsEl.querySelectorAll('[data-rmlv]').forEach((sel) => {
       sel.onchange = () => game && game.setSeatLevel(+sel.dataset.rmlv, +sel.value);
+    });
+    seatsEl.querySelectorAll('[data-rmkick]').forEach((btn) => {
+      btn.onclick = () => game && game.send({ type: 'kick', seat: +btn.dataset.rmkick });
     });
     $('#rmSwap').checked = !!st.cfg.swap3;
     $('#rmJiadi').checked = !!st.cfg.zimoJiaDi;
@@ -590,9 +602,10 @@
     ['rmSwap', 'rmJiadi', 'rmAllowHint', 'rmCap'].forEach((id) => ($('#' + id).disabled = !isHost));
     $('#rmStart').style.display = isHost ? '' : 'none';
     const humans = st.players.filter((p) => !p.isAI).length;
+    const onlineHumans = st.players.filter((p) => !p.isAI && p.online).length;
     $('#rmHint').textContent = isHost
-      ? `当前 ${humans}/4 名真人，其余座位由 AI 自动补位，随时可开局！`
-      : `当前 ${humans}/4 名真人，等待房主开始…`;
+      ? `当前真人在线 ${onlineHumans}/${humans}（其余空位 AI 补位，离线 10 秒自动释放座位）`
+      : `当前真人在线 ${onlineHumans}/${humans}，等待房主开始…`;
   }
 
   function joinOnlineRoom(code, fromCreate = false) {

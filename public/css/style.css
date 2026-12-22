@@ -522,6 +522,7 @@ select option { background: #1e120a; color: #ffe8b0; }
 .room-join { display: flex; gap: 10px; justify-content: center; align-items: center; }
 .room-join input { width: 156px; height: 42px; text-align: center; font: 700 19px "Arial Black", sans-serif; letter-spacing: 5px; padding: 0 12px; border: 1px solid rgba(235,200,125,.42); border-radius: 999px; background: rgba(255,245,220,.08); color: #ffebb0; outline: none; transition: border-color .15s, background .15s; }
 .room-join input:focus { border-color: #ffd978; background: rgba(255,245,220,.14); }
+.room-join input:-webkit-autofill, .room-join input:-webkit-autofill:hover, .room-join input:-webkit-autofill:focus { -webkit-text-fill-color: #ffebb0; -webkit-box-shadow: 0 0 0 1000px #20140d inset; transition: background-color 5000s ease-in-out 0s; }
 .room-join input::placeholder { font: 12.5px sans-serif; letter-spacing: 0.5px; color: rgba(230,214,180,.6); }
 .room-join .pill { height: 42px; padding: 0 22px; display: inline-flex; align-items: center; }
 
@@ -545,8 +546,13 @@ select option { background: #1e120a; color: #ffe8b0; }
 .rm-head small { display: block; color: #c9b98a; font-size: 12px; }
 .rm-head b { font: 900 38px/1 "Arial Black", sans-serif; color: #ffd54a; letter-spacing: 5px; }
 .rm-seats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
-.rm-seat { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.1); }
-.rm-seat.human { border-color: #8dff6a; background: rgba(141,255,106,.08); }
+.rm-seat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.1); }
+.rm-seat.human { border-color: rgba(141,255,106,.75); background: rgba(141,255,106,.08); }
+.rm-seat.is-me { border-color: #ffd978; background: rgba(242,201,107,.14); box-shadow: 0 0 14px rgba(242,201,107,.24); }
+.rm-seat.is-off { border-color: rgba(255,120,100,.4); background: rgba(120,40,30,.18); opacity: .82; }
+.rm-me-badge { position: absolute; left: 6px; top: 6px; font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #269c5a; color: #fff; }
+.rm-kick { cursor: pointer; border: 1px solid rgba(255,120,110,.5); background: rgba(160,38,32,.35); color: #ffc4be; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+.rm-kick:hover { background: rgba(200,48,40,.55); }
 .rm-seat img { width: 52px; height: 52px; border-radius: 12px; border: 2px solid #f6d77a; object-fit: cover; }
 .rm-seat b { font-size: 14px; }
 .rm-tag { font-size: 11px; padding: 2px 8px; border-radius: 8px; }

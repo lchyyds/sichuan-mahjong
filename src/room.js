@@ -186,9 +186,43 @@ export class MahjongRoom extends DurableObject {
 
   syncOnlineFlags() {
     const on = this.onlineUserIds();
+    const now = Date.now();
     for (const p of this.room.players) {
-      p.online = p.isAI ? true : on.has(p.userId);
+      if (p.isAI) {
+        p.online = true;
+        delete p.offlineAt;
+      } else {
+        const isOn = on.has(p.userId);
+        if (!isOn && !p.offlineAt) p.offlineAt = now;
+        if (isOn) delete p.offlineAt;
+        p.online = isOn;
+      }
     }
+  }
+
+  // 在未开局的大厅等待阶段，自动清走已离线超过 10 秒（或无时间戳的遗留离线）幽灵座位，避免显示假人数
+  pruneStaleLobbySeats(force = false) {
+    const r = this.room;
+    if (!r || r.phase !== "lobby") return false;
+    const now = Date.now();
+    let changed = false;
+    for (const p of r.players) {
+      if (p.isAI || p.online) continue;
+      if (force || !p.offlineAt || now - p.offlineAt >= 10_000) {
+        const oldName = p.name;
+        const oldId = p.userId;
+        const score = p.score;
+        Object.assign(p, defaultSeat(p.seat), { score });
+        if (r.hostId === oldId) {
+          const next = r.players.find((x) => !x.isAI && x.online) || r.players.find((x) => !x.isAI);
+          r.hostId = next ? next.userId : null;
+        }
+        this.addLog(`${oldName} 离线超时，已自动释放座位`);
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+    return changed;
   }
 
   emitEvent(ev) {
@@ -941,6 +975,12 @@ export class MahjongRoom extends DurableObject {
     if (!r) return;
     const gp = this.gameProxy();
 
+    if (r.phase === "lobby") {
+      this.syncOnlineFlags();
+      if (this.pruneStaleLobbySeats(false)) this.broadcast();
+      return;
+    }
+
     if (r.phase === "swap") {
       for (const p of r.players) {
         if (!r.swapPicks[p.seat]) r.swapPicks[p.seat] = MJ.AI.chooseSwap(gp, p.seat, p.level);
@@ -1013,11 +1053,14 @@ export class MahjongRoom extends DurableObject {
       this.save();
     }
     if (request.headers.get("Upgrade") !== "websocket") {
+      this.syncOnlineFlags();
+      this.pruneStaleLobbySeats(false);
       return Response.json({
         code: this.room.code,
         phase: this.room.phase,
         roundNo: this.room.roundNo,
         humans: this.room.players.filter((p) => !p.isAI).length,
+        onlineHumans: this.room.players.filter((p) => !p.isAI && p.online).length,
       });
     }
 
@@ -1037,6 +1080,10 @@ export class MahjongRoom extends DurableObject {
       } catch {}
     }
     if (!userId) return new Response("Unauthorized", { status: 401 });
+
+    // Refresh online flags and clear stale offline ghost seats in lobby before seating new player
+    this.syncOnlineFlags();
+    this.pruneStaleLobbySeats(false);
 
     // Join or reconnect
     let seatIdx = this.room.players.findIndex((p) => p.userId === userId);
@@ -1234,6 +1281,18 @@ export class MahjongRoom extends DurableObject {
 
     // Host controls
     if (r.hostId === att.userId && (r.phase === "lobby" || r.phase === "end")) {
+      if (msg.type === "kick") {
+        const tg = r.players[msg.seat | 0];
+        if (tg && !tg.isAI && tg.userId !== att.userId && !tg.online) {
+          const oldName = tg.name;
+          const score = tg.score;
+          Object.assign(tg, defaultSeat(tg.seat), { score });
+          this.addLog(`${oldName} 已被房主移出房间`);
+          this.save();
+          this.broadcast();
+        }
+        return;
+      }
       if (msg.type === "setSeat") {
         const tg = r.players[msg.seat | 0];
         if (tg && tg.isAI) {
@@ -1316,6 +1375,14 @@ export class MahjongRoom extends DurableObject {
     if (this.room) {
       this.syncOnlineFlags();
       const r = this.room;
+      if (r.phase === "lobby") {
+        this.save();
+        if (r.players.some((p) => !p.isAI && !p.online)) {
+          await this.scheduleAlarm(12_000);
+        }
+        this.broadcast();
+        return;
+      }
       const urgent =
         (r.phase === "swap" && r.players.some((p) => !p.isAI && !p.online && !r.swapPicks[p.seat])) ||
         (r.phase === "dingque" && r.players.some((p) => !p.isAI && !p.online && r.quePicks[p.seat] === undefined)) ||
