@@ -16,8 +16,8 @@
         { name: '茶馆老王', avatar: 'assets/avatar_uncle.jpg', pitch: 0.65, emoji: '🧔' },
         { name: '熊猫团团', avatar: 'assets/avatar_panda.jpg', pitch: 1.15, emoji: '🐼' },
       ];
-      const saved = JSON.parse(localStorage.getItem('scmj_scores') || '[0,0,0,0]');
-      this.players = defs.map((d, i) => Object.assign({ seat: i, isHuman: i === 0, level: i === 0 ? 3 : cfg.levels[i - 1], score: saved[i] || 0 }, d));
+      const saved = JSON.parse(localStorage.getItem('scmj_scores_v2') || '[1000,1000,1000,1000]');
+      this.players = defs.map((d, i) => Object.assign({ seat: i, isHuman: i === 0, level: i === 0 ? 3 : cfg.levels[i - 1], score: saved[i] ?? 1000 }, d));
       this.dealer = 0;
       this.roundNo = 0;
       this.auto = false;
@@ -32,7 +32,7 @@
     resetPlayer(p) {
       Object.assign(p, { hand: [], melds: [], river: [], history: [], que: -1, won: null, drawn: null, passHu: false, delta: 0, newTiles: [], draws: 0, endInfo: null });
     }
-    saveScores() { localStorage.setItem('scmj_scores', JSON.stringify(this.players.map((p) => p.score))); }
+    saveScores() { localStorage.setItem('scmj_scores_v2', JSON.stringify(this.players.map((p) => p.score))); }
     delay(ms) {
       return new Promise((res, rej) => {
         setTimeout(() => (this.aborted ? rej(new AbortErr()) : res()), ms * (SPEED[this.cfg.speed] || 1));

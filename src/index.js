@@ -10,6 +10,14 @@ import {
   handleUpdateProfile,
   json,
 } from "./auth.js";
+import {
+  handleAdminMatches,
+  handleAdminOverview,
+  handleAdminRevokeSessions,
+  handleAdminRoomInfo,
+  handleAdminSetScore,
+  handleAdminUsers,
+} from "./admin.js";
 import { MahjongRoom } from "./room.js";
 
 export { MahjongRoom };
@@ -129,7 +137,29 @@ export default {
         return await handleUpdateProfile(request, env);
       }
       if (pathname === "/api/leaderboard" && method === "GET") {
-        return await handleLeaderboard(env);
+        return await handleLeaderboard(request, env);
+      }
+      // ===== Admin API (requires logged-in user with is_admin = 1) =====
+      if (pathname === "/api/admin/overview" && method === "GET") {
+        return await handleAdminOverview(request, env);
+      }
+      if (pathname === "/api/admin/users" && method === "GET") {
+        return await handleAdminUsers(request, env);
+      }
+      if (pathname === "/api/admin/matches" && method === "GET") {
+        return await handleAdminMatches(request, env);
+      }
+      const adminScoreMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/score$/);
+      if (adminScoreMatch && method === "POST") {
+        return await handleAdminSetScore(request, env, decodeURIComponent(adminScoreMatch[1]));
+      }
+      const adminRevokeMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/revoke$/);
+      if (adminRevokeMatch && method === "POST") {
+        return await handleAdminRevokeSessions(request, env, decodeURIComponent(adminRevokeMatch[1]));
+      }
+      const adminRoomMatch = pathname.match(/^\/api\/admin\/rooms\/(\d{4})$/);
+      if (adminRoomMatch && method === "GET") {
+        return await handleAdminRoomInfo(request, env, ctx, adminRoomMatch[1]);
       }
       if (pathname === "/api/solo/record" && method === "POST") {
         return await handleRecordSolo(request, env);

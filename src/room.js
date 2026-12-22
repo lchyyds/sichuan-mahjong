@@ -75,7 +75,7 @@ function defaultSeat(seat) {
     avatar: AI_AVATARS[seat % AI_AVATARS.length],
     pitch: AI_PITCHES[seat % AI_PITCHES.length],
     level: 3, // 默认雀神补位
-    score: 0,
+    score: 1000,
     auto: false,
     online: true,
     hand: [],
@@ -118,6 +118,7 @@ function emptyRoom(code) {
     pendingResp: null, // { tile, from, afterKong, qiangGang, firstDiscard, order, opts: {seat: {...}}, decisions: {seat: act} }
     pendingSelf: null, // { seat, canZimo, gangs, discardable, drawn }
     logs: [],
+    chats: [],
     seq: 0,
     deadline: 0,
     summary: null,
@@ -310,6 +311,7 @@ export class MahjongRoom extends DurableObject {
       afterKong: r.afterKong,
       deadline: r.deadline,
       logs: r.logs.slice(0, 40),
+      chats: Array.isArray(r.chats) ? r.chats.slice(-30) : [],
       seq: r.seq,
       players,
       pending,
@@ -987,6 +989,7 @@ export class MahjongRoom extends DurableObject {
       return Response.json({
         code: this.room.code,
         phase: this.room.phase,
+        roundNo: this.room.roundNo,
         humans: this.room.players.filter((p) => !p.isAI).length,
       });
     }
@@ -1081,8 +1084,15 @@ export class MahjongRoom extends DurableObject {
     if (seat < 0) return;
 
     if (msg.type === "chat") {
-      const text = String(msg.text || "").trim().slice(0, 32);
-      if (text) this.emitEvent({ kind: "chat", seat, text });
+      const text = String(msg.text || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
+      if (text) {
+        if (!Array.isArray(r.chats)) r.chats = [];
+        const entry = { seat, userId: att.userId, name: r.players[seat].name, text, ts: Date.now() };
+        r.chats.push(entry);
+        if (r.chats.length > 50) r.chats.splice(0, r.chats.length - 50);
+        this.save();
+        this.emitEvent({ kind: "chat", seat, userId: att.userId, name: entry.name, text, ts: entry.ts });
+      }
       return;
     }
 

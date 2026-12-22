@@ -98,25 +98,26 @@ button { font-family: inherit; }
 .cmid .timer { position: absolute; bottom: -2px; right: -2px; width: 26px; height: 26px; border-radius: 50%; background: #2a7de1; font: bold 13px sans-serif; line-height: 26px; text-align: center; }
 .cmid .timer.warn { background: #e53935; animation: glow .4s infinite alternate; }
 
-/* ===== 头像（收进胡桃木内框以内，避免压边） ===== */
-.av { position: absolute; width: 100px; text-align: center; z-index: 8; }
-.av0 { left: 46px; top: 536px; }
-.av1 { left: 1134px; top: 536px; }
-.av2 { left: 296px; top: 42px; }
-.av3 { left: 46px; top: 48px; }
-.pic { position: relative; width: 70px; height: 70px; margin: 0 auto; border-radius: 16px; overflow: hidden; border: 3px solid #e8c36a; background: linear-gradient(#ffe3a3, #c9862c); box-shadow: 0 0 0 1.5px #4e2f06, 0 8px 18px rgba(0,0,0,.58), inset 0 2px 4px rgba(255,255,255,.4); }
+/* ===== 牌桌头像铭牌（精致 2.5D 胡桃木金边名牌，统一美化左下角及四家） ===== */
+.av { position: absolute; width: 108px; text-align: center; z-index: 8; padding: 6px 6px 7px; border-radius: 14px; background: linear-gradient(180deg, rgba(26,15,9,.72), rgba(14,8,5,.82)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(235,200,125,.30); box-shadow: 0 8px 20px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,240,196,.16); }
+.av0 { left: 40px; top: 530px; border-color: rgba(242,204,116,.52); }
+.av1 { left: 1132px; top: 530px; }
+.av2 { left: 288px; top: 38px; }
+.av3 { left: 40px; top: 44px; }
+.pic { position: relative; width: 58px; height: 58px; margin: 0 auto; border-radius: 50%; overflow: hidden; border: 2px solid #e8c36a; background: linear-gradient(#ffe3a3, #c9862c); box-shadow: 0 3px 10px rgba(0,0,0,.55); }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pic .emo { font-size: 42px; line-height: 64px; }
-.av.turn .pic { border-color: #8dff6a; box-shadow: 0 0 20px #8dff6a; }
+.pic .emo { font-size: 34px; line-height: 54px; }
+.av.turn { border-color: #8dff6a; box-shadow: 0 0 18px rgba(141,255,106,.45), 0 8px 20px rgba(0,0,0,.48); }
+.av.turn .pic { border-color: #8dff6a; box-shadow: 0 0 14px rgba(141,255,106,.6); }
 .av.won .pic { filter: saturate(.5) brightness(.8); }
-.av .zhuang, .av .que { position: absolute; top: -6px; width: 25px; height: 25px; border-radius: 50%; font: bold 14px/21px "STKaiti", "KaiTi", serif; font-style: normal; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0,0,0,.5); }
-.av .zhuang { left: 6px; background: linear-gradient(#ff7043, #c62828); }
-.av .que { right: 6px; }
-.que.q0 { background: #c8102e; } .que.q1 { background: #16794a; } .que.q2 { background: #1d4fa8; } .que.qx { background: #777; }
-.av .nm { margin-top: 3px; font-size: 14px; font-weight: bold; text-shadow: 0 1px 3px #000; white-space: nowrap; }
-.av .nm small { margin-left: 4px; font-size: 10px; background: #2a7de1; padding: 0 4px; border-radius: 6px; }
-.av .sc { display: inline-block; margin-top: 2px; font-size: 13px; color: #ffe08a; background: rgba(0,0,0,.45); padding: 1px 10px; border-radius: 10px; }
-.av .lv { display: inline-block; margin-top: 3px; font-size: 11px; padding: 0 8px; border-radius: 8px; background: #555; }
+.av .zhuang, .av .que { position: absolute; top: -6px; width: 23px; height: 23px; border-radius: 50%; font: bold 12.5px/19px "STKaiti", "KaiTi", serif; font-style: normal; border: 1.5px solid #fff3d6; box-shadow: 0 2px 5px rgba(0,0,0,.5); }
+.av .zhuang { left: -4px; background: linear-gradient(#d83a2e, #941b12); }
+.av .que { right: -4px; }
+.que.q0 { background: #c8102e; } .que.q1 { background: #16794a; } .que.q2 { background: #1d4fa8; } .que.qx { background: #666; }
+.av .nm { margin-top: 4px; font-size: 12.5px; font-weight: 600; color: #f8ecd0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+.av .nm small { margin-left: 3px; font-size: 10px; background: #2a7de1; padding: 0 4px; border-radius: 5px; color: #fff; }
+.av .sc { display: inline-flex; align-items: center; justify-content: center; margin-top: 3px; font-size: 12.5px; font-weight: 700; color: #ffd978; background: rgba(0,0,0,.42); padding: 1px 9px; border-radius: 999px; border: 1px solid rgba(235,200,125,.18); }
+.av .lv { display: inline-block; margin-top: 3px; font-size: 10.5px; padding: 0 7px; border-radius: 999px; background: #555; color: #fff; }
 .lv0 { background: #6d8f6d !important; } .lv1 { background: #3d7fbf !important; } .lv2 { background: #8e44ad !important; } .lv3 { background: linear-gradient(90deg, #ff9800, #e53935) !important; box-shadow: 0 0 8px #ff9800; }
 .av .stamp { position: absolute; left: 50%; top: 14px; transform: translateX(-50%) rotate(-14deg); border: 3px solid #ff3b2f; color: #ff3b2f; background: rgba(255,240,220,.9); font: bold 22px/26px "STKaiti", "KaiTi", serif; padding: 0 8px; border-radius: 6px; animation: stamp .4s ease-out; white-space: nowrap; }
 .av .stamp small { font-size: 12px; margin-left: 2px; }
@@ -429,11 +430,29 @@ select option { background: #1e120a; color: #ffe8b0; }
 .av1 .bubble { right: 92px; }
 .av2 .bubble { left: 92px; top: 8px; }
 
-/* 快捷短语菜单 */
-#chatPop { position: absolute; right: 12px; top: 52px; display: none; flex-direction: column; gap: 4px; background: rgba(20,38,28,.95); border: 1.5px solid #c9a24d; border-radius: 12px; padding: 6px; z-index: 60; box-shadow: 0 8px 24px rgba(0,0,0,.55); }
+/* ===== 自由文字聊天框（局内 & 好友房等待共用） ===== */
+.chat-ico-wrap { position: relative; display: inline-flex; }
+.chat-dot { position: absolute; right: -2px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: #ff4444; box-shadow: 0 0 6px #ff4444; }
+#chatPop { position: fixed; right: 12px; top: 52px; width: min(320px, 90vw); max-height: min(410px, 76dvh); display: none; flex-direction: column; gap: 8px; background: rgba(22,13,8,.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(235,200,125,.32); border-radius: 16px; padding: 10px; z-index: 340; box-shadow: 0 14px 40px rgba(0,0,0,.65); }
 #chatPop.show { display: flex; }
-#chatPop button { cursor: pointer; border: none; background: rgba(255,255,255,.07); color: #ffe8a3; font-size: 13px; padding: 6px 12px; border-radius: 8px; text-align: left; white-space: nowrap; }
-#chatPop button:hover { background: rgba(255,214,90,.25); }
+.chat-head { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 600; color: #fae7b6; padding-bottom: 6px; border-bottom: 1px solid rgba(235,200,125,.16); }
+.chat-head button { cursor: pointer; background: none; border: none; color: #c9b98a; font-size: 15px; padding: 0 4px; }
+.chat-msgs { flex: 1; min-height: 110px; max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; font-size: 12.5px; user-select: text; }
+.chat-empty { text-align: center; color: rgba(220,202,166,.6); padding: 26px 8px; font-size: 12px; }
+.cm-row { padding: 5px 9px; border-radius: 10px; background: rgba(255,255,255,.06); color: #f6ebd2; line-height: 1.45; word-break: break-word; }
+.cm-row b { color: #ffd978; margin-right: 2px; font-weight: 600; }
+.cm-row.me { background: rgba(242,201,107,.16); }
+.cm-row.me b { color: #8dff9e; }
+.chat-quick { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.chat-quick::-webkit-scrollbar { display: none; }
+.chat-quick button { cursor: pointer; flex: none; border: 1px solid rgba(235,200,125,.24); background: rgba(255,244,214,.06); color: #f0dfa8; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.chat-quick button:hover { background: rgba(242,201,107,.2); }
+.chat-form { display: flex; gap: 6px; align-items: center; }
+.chat-form input { flex: 1; min-width: 0; padding: 7px 11px; border-radius: 999px; border: 1px solid rgba(235,200,125,.32); background: rgba(0,0,0,.38); color: #fff6dc; font-size: 12.5px; outline: none; }
+.chat-form input:focus { border-color: #f2c96b; }
+.chat-form button { cursor: pointer; flex: none; border: none; border-radius: 999px; padding: 7px 14px; font-size: 12.5px; font-weight: 600; background: linear-gradient(180deg, #fae08e, #d99b30); color: #2b1600; }
+.btab tr.me-row td { background: rgba(242,201,107,.12); }
+.me-tag { display: inline-block; font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 999px; background: #269c5a; color: #fff; margin-left: 3px; }
 
 /* 实时出牌评分提示 */
 .grade-toast { position: absolute; left: 50%; top: 430px; transform: translateX(-50%); font-size: 16px; font-weight: bold; padding: 6px 18px; border-radius: 20px; z-index: 55; box-shadow: 0 4px 16px rgba(0,0,0,.5); animation: gtoast 1.4s ease-out forwards; pointer-events: none; }

@@ -72,6 +72,8 @@ function createMockD1() {
   db.exec(schema2);
   const schema3 = fs.readFileSync(new URL("../migrations/0003_bank_grade_indexes.sql", import.meta.url), "utf8");
   db.exec(schema3);
+  const schema4 = fs.readFileSync(new URL("../migrations/0004_default_score_and_admin.sql", import.meta.url), "utf8");
+  db.exec(schema4);
 
   function wrapStmt(sql, params = []) {
     return {
@@ -136,7 +138,7 @@ assert.equal(r1.status, 201);
 const cookieA = extractCookie(r1);
 const d1 = await r1.json();
 assert.equal(d1.user.nickname, "阿丽");
-assert.equal(d1.user.score, 0);
+assert.equal(d1.user.score, 1000);
 
 // Duplicate username rejected
 const rDup = await handleRegister(
@@ -175,7 +177,7 @@ const rSolo = await handleRecordSolo(
 );
 assert.equal(rSolo.status, 200);
 const dSolo = await rSolo.json();
-assert.equal(dSolo.user.score, 12);
+assert.equal(dSolo.user.score, 1012);
 assert.equal(dSolo.user.games, 1);
 assert.equal(dSolo.user.wins, 1);
 assert.equal(dSolo.user.bestFan, 2);
@@ -184,9 +186,14 @@ const meA = await (await handleMe(makeReq("/api/auth/me", "GET", null, cookieA),
 assert.equal(meA.recent.length, 1);
 assert.equal(meA.recent[0].grade, "S");
 
-const lb = await (await handleLeaderboard(env)).json();
+// Privacy leaderboard: unauthenticated rejected (401); Alice sees ONLY herself before playing with strangers
+const lbUnauth = await handleLeaderboard(makeReq("/api/leaderboard", "GET"), env);
+assert.equal(lbUnauth.status, 401);
+const lb = await (await handleLeaderboard(makeReq("/api/leaderboard", "GET", null, cookieA), env)).json();
+assert.equal(lb.list.length, 1);
 assert.equal(lb.list[0].nickname, "阿丽");
-assert.equal(lb.list[0].score, 12);
+assert.equal(lb.list[0].score, 1012);
+assert.equal(lb.list[0].isMe, true);
 
 // Logout clears session
 await handleLogout(makeReq("/api/auth/logout", "POST", null, cookieA), env);
@@ -348,10 +355,42 @@ const aliceAfter = await env.DB.prepare("SELECT score, games FROM users WHERE id
 const bobAfter = await env.DB.prepare("SELECT score, games FROM users WHERE id = ?").bind(d2.user.id).first();
 assert.equal(aliceAfter.games, 2); // 1 solo + 1 room
 assert.equal(bobAfter.games, 1);   // 1 room
-assert.equal(aliceAfter.score, 12 + room.room.players[0].delta);
-assert.equal(bobAfter.score, room.room.players[1].delta);
+assert.equal(aliceAfter.score, 1012 + room.room.players[0].delta);
+assert.equal(bobAfter.score, 1000 + room.room.players[1].delta);
 
-console.log(`✅ Online Durable Object room full game finished in ${steps} steps! Zero-sum=0, anti-cheat verified, D1 persisted (Alice=${aliceAfter.score}, Bob=${bobAfter.score})!`);
+// Free-text chat history test (longer than 32 chars stored safely in room chats)
+await room.webSocketMessage(wsA2, JSON.stringify({ type: "chat", text: "大家好呀！这把必须血战到底，谁先胡牌谁请喝盖碗茶！" }));
+const chatView = room.buildViewFor(d2.user.id);
+assert(Array.isArray(chatView.chats) && chatView.chats.length === 1 && chatView.chats[0].text.includes("盖碗茶"));
+
+// Privacy leaderboard AFTER Alice & Bob shared a room: Alice sees Alice & Bob ONLY (NOT Carol/Dave strangers!)
+const rLogA = await handleLogin(makeReq("/api/auth/login", "POST", { username: "alice", password: "password123" }), env);
+const cookieA2 = extractCookie(rLogA);
+const lbFriends = await (await handleLeaderboard(makeReq("/api/leaderboard", "GET", null, cookieA2), env)).json();
+assert.equal(lbFriends.list.length, 2, "Privacy leaderboard should show ONLY Alice and Bob who played together");
+assert(lbFriends.list.some((x) => x.nickname === "老张") && !lbFriends.list.some((x) => x.nickname === "王!"));
+
+console.log(`✅ Online Durable Object room full game finished in ${steps} steps! Zero-sum=0, chat history, privacy leaderboard, D1 persisted (Alice=${aliceAfter.score}, Bob=${bobAfter.score})!`);
+
+// ===== 4. Admin API authorization tests =====
+const { handleAdminOverview, handleAdminUsers, handleAdminSetScore, handleAdminRevokeSessions, handleAdminMatches } = await import("../src/admin.js");
+assert.equal((await handleAdminOverview(makeReq("/api/admin/overview", "GET"), env)).status, 401);
+assert.equal((await handleAdminOverview(makeReq("/api/admin/overview", "GET", null, cookieA2), env)).status, 403);
+await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").bind(d1.user.id).run();
+const ovRes = await handleAdminOverview(makeReq("/api/admin/overview", "GET", null, cookieA2), env);
+assert.equal(ovRes.status, 200);
+const ovData = await ovRes.json();
+assert.equal(ovData.stats.totalUsers, 4);
+const usersRes = await (await handleAdminUsers(makeReq("/api/admin/users?q=老张", "GET", null, cookieA2), env)).json();
+assert.equal(usersRes.list.length, 1);
+assert(!("password_hash" in usersRes.list[0]) && !("password_salt" in usersRes.list[0]), "Admin users API must never leak password hashes");
+const setScoreRes = await handleAdminSetScore(makeReq(`/api/admin/users/${d2.user.id}/score`, "POST", { score: 2500 }, cookieA2), env, d2.user.id);
+assert.equal(setScoreRes.status, 200);
+const bobCheck = await env.DB.prepare("SELECT score FROM users WHERE id = ?").bind(d2.user.id).first();
+assert.equal(bobCheck.score, 2500);
+assert.equal((await handleAdminMatches(makeReq("/api/admin/matches", "GET", null, cookieA2), env)).status, 200);
+assert.equal((await handleAdminRevokeSessions(makeReq(`/api/admin/users/${d2.user.id}/revoke`, "POST", null, cookieA2), env, d2.user.id)).status, 200);
+console.log("✅ Admin API (401/403/overview/users/no-hash-leak/setScore/matches/revoke) passed!");
 
 // ===== 3. /api/turn auth + STUN fallback + TURN credential generation =====
 const { handleTurn } = await import("../src/index.js");
@@ -360,8 +399,8 @@ const { handleTurn } = await import("../src/index.js");
 const rTurnUnauth = await handleTurn(makeReq("/api/turn", "GET"), env);
 assert.equal(rTurnUnauth.status, 401);
 
-// Logged-in request without TURN secrets falls back cleanly to STUN
-const rTurnFallback = await handleTurn(makeReq("/api/turn", "GET", null, cookieB), env);
+// Logged-in request without TURN secrets falls back cleanly to STUN (use cookieA2 since Bob was revoked by admin test)
+const rTurnFallback = await handleTurn(makeReq("/api/turn", "GET", null, cookieA2), env);
 assert.equal(rTurnFallback.status, 200);
 assert.equal(rTurnFallback.headers.get("Cache-Control"), "no-store");
 const dTurnFb = await rTurnFallback.json();
@@ -389,7 +428,7 @@ globalThis.fetch = async (url, init) => {
 };
 try {
   const turnEnv = { DB: env.DB, TURN_KEY_ID: "kid123", TURN_KEY_API_TOKEN: "k1_secret" };
-  const rTurnOk1 = await handleTurn(makeReq("/api/turn", "GET", null, cookieB), turnEnv);
+  const rTurnOk1 = await handleTurn(makeReq("/api/turn", "GET", null, cookieA2), turnEnv);
   assert.equal(rTurnOk1.status, 200);
   const dTurnOk1 = await rTurnOk1.json();
   assert.equal(dTurnOk1.turn, true);
@@ -398,7 +437,7 @@ try {
   assert.equal(seenAuth, "Bearer k1_secret");
 
   // Second call reuses warm-isolate turn cookie
-  const rTurnOk2 = await handleTurn(makeReq("/api/turn", "GET", null, cookieB), turnEnv);
+  const rTurnOk2 = await handleTurn(makeReq("/api/turn", "GET", null, cookieA2), turnEnv);
   assert.equal(rTurnOk2.status, 200);
   assert.equal(seenCookie, "cf_turn=abc");
 } finally {

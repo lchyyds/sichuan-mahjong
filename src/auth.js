@@ -3,6 +3,7 @@
 const SESSION_COOKIE = "scmj_sid";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const PBKDF2_ITERS = 100000;
+export const DEFAULT_SCORE = 1000;
 
 export const ALLOWED_AVATARS = new Set([
   "assets/avatar_player.jpg",
@@ -120,7 +121,7 @@ export async function getSessionUser(env, request) {
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.username, u.nickname, u.avatar, u.bio, u.score, u.games, u.wins, u.best_fan, u.created_at, s.expires_at
+    `SELECT u.id, u.username, u.nickname, u.avatar, u.bio, u.score, u.games, u.wins, u.best_fan, u.is_admin, u.created_at, s.expires_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ?`
@@ -156,6 +157,7 @@ function publicUser(u) {
     games: u.games,
     wins: u.wins,
     bestFan: u.best_fan,
+    isAdmin: !!u.is_admin,
   };
 }
 
@@ -201,14 +203,14 @@ export async function handleRegister(request, env) {
   const now = Date.now();
 
   await env.DB.prepare(
-    `INSERT INTO users (id, username, nickname, avatar, bio, password_hash, password_salt, score, games, wins, best_fan, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`
+    `INSERT INTO users (id, username, nickname, avatar, bio, password_hash, password_salt, score, games, wins, best_fan, is_admin, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)`
   )
-    .bind(id, usernameKey, nickname, avatar, bio, hashHex, saltHex, now)
+    .bind(id, usernameKey, nickname, avatar, bio, hashHex, saltHex, DEFAULT_SCORE, now)
     .run();
 
   const token = await createSession(env, id);
-  const user = { id, username: usernameKey, nickname, avatar, bio, score: 0, games: 0, wins: 0, best_fan: 0 };
+  const user = { id, username: usernameKey, nickname, avatar, bio, score: DEFAULT_SCORE, games: 0, wins: 0, best_fan: 0, is_admin: 0 };
   return json(
     { user: publicUser(user) },
     201,
@@ -224,7 +226,7 @@ export async function handleLogin(request, env) {
   if (!usernameKey || !password) return json({ error: "请输入用户名和密码" }, 400);
 
   const row = await env.DB.prepare(
-    `SELECT id, username, nickname, avatar, bio, password_hash, password_salt, score, games, wins, best_fan
+    `SELECT id, username, nickname, avatar, bio, password_hash, password_salt, score, games, wins, best_fan, is_admin
      FROM users WHERE username = ?`
   ).bind(usernameKey).first();
   if (!row) return json({ error: "用户名或密码错误" }, 401);
@@ -296,15 +298,31 @@ export async function handleUpdateProfile(request, env) {
   return json({ user: publicUser({ ...user, nickname, avatar, bio }) });
 }
 
-export async function handleLeaderboard(env) {
+// 隐私牌友榜：仅返回当前登录者本人 + 与本人同桌对局过的牌友（不公开全站陌生人）
+export async function handleLeaderboard(request, env) {
+  const user = await getSessionUser(env, request);
+  if (!user) return json({ error: "请先登录后查看你与牌友的榜单" }, 401);
+
   const rows = await env.DB.prepare(
-    `SELECT nickname, avatar, bio, score, games, wins, best_fan
-     FROM users
-     ORDER BY score DESC, wins DESC, games ASC
-     LIMIT 20`
-  ).all();
+    `SELECT u.id, u.nickname, u.avatar, u.bio, u.score, u.games, u.wins, u.best_fan
+     FROM users u
+     WHERE u.id = ?
+        OR u.id IN (
+          SELECT DISTINCT mp2.user_id
+          FROM match_players mp1
+          JOIN match_players mp2 ON mp2.match_id = mp1.match_id
+          WHERE mp1.user_id = ?
+        )
+     ORDER BY u.score DESC, u.wins DESC, u.games ASC
+     LIMIT 50`
+  )
+    .bind(user.id, user.id)
+    .all();
+
   return json({
+    scope: "friends",
     list: (rows.results || []).map((r) => ({
+      isMe: r.id === user.id,
       nickname: r.nickname,
       avatar: r.avatar,
       bio: r.bio || "",

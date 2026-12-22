@@ -139,11 +139,13 @@
       this.state = null;
       this.mySrvSeat = 0;
       this.players = [0, 1, 2, 3].map((s) => ({
-        seat: s, isHuman: s === 0, level: 3, score: 0, name: "等待中",
+        seat: s, isHuman: s === 0, level: 3, score: 1000, name: "等待中",
         avatar: "assets/avatar_player.jpg", pitch: 1, emoji: "😎",
         hand: [], melds: [], river: [], history: [], que: -1, won: null,
         drawn: null, passHu: false, delta: 0, newTiles: [], draws: 0, endInfo: null,
       }));
+      this.chats = [];
+      this.chatSynced = false;
       this.cfg = { hint: true, swap3: true, zimoJiaDi: true, cap: 4, timeLimit: 35, speed: "normal" };
       this.wall = [];
       this.publicExtra = new Array(27).fill(0);
@@ -290,8 +292,13 @@
         this.ui.banner(ev.text, 1500);
       } else if (ev.kind === "chat") {
         const scr = this.toScreen(ev.seat);
+        const name = ev.name || (this.players[scr] && this.players[scr].name) || "牌友";
+        const item = { name, text: ev.text, isMe: scr === 0, ts: ev.ts || Date.now() };
+        this.chats.push(item);
+        if (this.chats.length > 50) this.chats.shift();
         this.ui.say(scr, ev.text);
-        if (scr === 0) MJ.Audio.speak(ev.text, 1.0, true);
+        if (this.cb.onChat) this.cb.onChat(item);
+        if (scr === 0 && ev.text.length <= 16) MJ.Audio.speak(ev.text, 1.0, true);
       }
     }
 
@@ -353,6 +360,14 @@
       }
       this.players = nextPlayers;
       this.auto = !!this.players[0].auto;
+      if (!this.chatSynced && Array.isArray(st.chats)) {
+        this.chatSynced = true;
+        this.chats = st.chats.map((c) => {
+          const scr = this.toScreen(c.seat);
+          return { name: c.name || "牌友", text: c.text, isMe: scr === 0, ts: c.ts || 0 };
+        });
+        if (this.cb.onChatHistory) this.cb.onChatHistory(this.chats);
+      }
       if (this.voice) this.voice.syncPeers(st);
 
       // Sync logs safely (prevent XSS from nicknames)

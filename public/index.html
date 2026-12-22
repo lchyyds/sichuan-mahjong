@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='4' width='52' height='56' rx='10' fill='%23fff8e7' stroke='%230e7a48' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23d62828' font-family='serif' font-weight='bold'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=3.8">
+<link rel="stylesheet" href="css/style.css?v=4.0">
 </head>
 <body>
 <div id="app">
@@ -16,7 +16,7 @@
     <div id="topbar">
       <button data-top="lobby" title="返回大厅">🏠<span class="tb-l">大厅</span></button>
       <button data-top="mic" id="topMic" style="display:none" title="实时语音麦克风">🎤 闭麦</button>
-      <button data-top="chat" title="川味快捷短语">💬<span class="tb-l">短语</span></button>
+      <button data-top="chat" id="topChat" title="牌桌聊天"><span class="chat-ico-wrap">💬<i id="chatDot" class="chat-dot" style="display:none"></i></span><span class="tb-l">聊天</span></button>
       <button data-top="hint" class="on" title="AI 提示器">💡<span class="tb-l">提示</span></button>
       <button data-top="auto" title="托管（雀神AI代打）">🤖<span class="tb-l">托管</span></button>
       <button data-top="sfx" id="topSfx" class="on" title="音效与语音报牌">🔊<span class="tb-l">音效</span></button>
@@ -24,7 +24,15 @@
       <button data-top="rules" title="规则与番型">📖<span class="tb-l">规则</span></button>
     </div>
     <div id="rotateHint">🔄 横屏游玩牌面更大更爽</div>
-    <div id="chatPop"></div>
+    <div id="chatPop">
+      <div class="chat-head"><span>💬 牌桌聊天</span><button type="button" id="chatClose">✕</button></div>
+      <div id="chatMsgs" class="chat-msgs"><div class="chat-empty">打字或点下方短语即可和牌友畅聊~</div></div>
+      <div id="chatQuick" class="chat-quick"></div>
+      <form id="chatForm" class="chat-form" autocomplete="off">
+        <input id="chatInput" type="text" maxlength="120" placeholder="说点什么…（回车发送）">
+        <button type="submit">发送</button>
+      </form>
+    </div>
     <div id="stage">
       <div id="table"><div class="emblem">血战到底</div></div>
       <div id="compass"></div>
@@ -105,7 +113,7 @@
     </div>
     <div id="soloActions" class="lb-btns">
       <button class="pill ghost" id="btnRules">规则番型</button>
-      <button class="pill ghost" id="btnReset">清零积分</button>
+      <button class="pill ghost" id="btnReset">重置积分</button>
       <button class="pill big" id="btnStart">开始对局</button>
     </div>
     <div id="paneOnline" style="display:none">
@@ -168,6 +176,7 @@
       <div><small>房间号</small><b id="rmCode">----</b></div>
       <div class="rm-head-btns">
         <button class="pill ghost" id="rmSound" title="声音与音乐设置">🔊 声音</button>
+        <button class="pill ghost" id="rmChatBtn" title="牌桌聊天">💬 聊天</button>
         <button class="pill ghost" id="rmMic">🎤 开麦</button>
         <button class="pill ghost" id="rmCopy">📋 复制邀请链接</button>
       </div>
@@ -248,7 +257,7 @@
   <div class="rules-card board-card">
     <button class="x" id="boardClose">✕</button>
     <div class="auth-tabs">
-      <button data-bt="rank" class="on">🏆 积分排行榜</button>
+      <button data-bt="rank" class="on">👥 牌友榜</button>
       <button data-bt="hist">📜 我的战绩</button>
     </div>
     <div id="boardBody" class="board-body">加载中…</div>
@@ -300,10 +309,10 @@
 <script src="js/ai.js"></script>
 <script src="js/advisor.js"></script>
 <script src="js/audio.js?v=3.3"></script>
-<script src="js/game.js"></script>
+<script src="js/game.js?v=4.0"></script>
 <script src="js/voice.js?v=3.1"></script>
-<script src="js/online.js?v=3.1"></script>
-<script src="js/ui.js?v=3.5"></script>
-<script src="js/main.js?v=3.8"></script>
+<script src="js/online.js?v=4.0"></script>
+<script src="js/ui.js?v=4.0"></script>
+<script src="js/main.js?v=4.0"></script>
 </body>
 </html>

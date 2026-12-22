@@ -145,8 +145,9 @@
         </div>
       </div>
       <div class="acct-btns">
+        ${u.isAdmin ? '<a class="ab-sm" href="/admin.html" title="管理员后台">后台</a>' : ''}
         <button class="ab-sm" id="abEdit">资料</button>
-        <button class="ab-sm" id="abBoard">🏆 榜单</button>
+        <button class="ab-sm" id="abBoard">牌友榜</button>
         <button class="ab-sm" id="abLogout">退出</button>
       </div>`;
     $('#abProf').onclick = openProfile;
@@ -358,12 +359,17 @@
     }
     try {
       if (boardTab === 'rank') {
+        if (!MJ.Auth.user) {
+          body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">出于隐私保护，牌友榜仅向已登录玩家展示你和与你同桌对局过的牌友。<br><small style="opacity:.8">请先登录后查看</small></div>';
+          return;
+        }
         const list = await MJ.Auth.leaderboard();
-        if (!list.length) { body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">暂无数据，快去打一局抢榜首吧！</div>'; return; }
-        body.innerHTML = `<table class="btab"><tr><th>#</th><th>牌友</th><th>积分</th><th>局数</th><th>胜率</th><th>最高番</th></tr>` +
+        if (!list.length) { body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">暂无数据，快去打一局吧！</div>'; return; }
+        body.innerHTML = `<div style="font-size:11.5px;color:rgba(225,208,174,.74);text-align:center;margin:0 0 8px">隐私保护：仅展示你自己与同桌对局过的牌友</div>` +
+          `<table class="btab"><tr><th>#</th><th>牌友</th><th>筹码</th><th>局数</th><th>胜率</th><th>最高番</th></tr>` +
           list.map((u, i) => {
             const rate = u.games ? Math.round((u.wins / u.games) * 100) : 0;
-            return `<tr class="${i < 3 ? 'top' : ''}"><td>${i + 1}</td><td><img class="mini-av" src="${esc(u.avatar)}" onerror="this.remove()"><span>${esc(u.nickname)}${u.bio ? `<small class="lb-bio">${esc(u.bio)}</small>` : ''}</span></td><td class="${u.score >= 0 ? 'gold' : 'red'}">${u.score > 0 ? '+' : ''}${u.score}</td><td>${u.games}</td><td>${rate}%</td><td>${u.bestFan}番</td></tr>`;
+            return `<tr class="${i < 3 ? 'top' : ''} ${u.isMe ? 'me-row' : ''}"><td>${i + 1}</td><td><img class="mini-av" src="${esc(u.avatar)}" onerror="this.remove()"><span>${esc(u.nickname)}${u.isMe ? ' <em class="me-tag">我</em>' : ''}${u.bio ? `<small class="lb-bio">${esc(u.bio)}</small>` : ''}</span></td><td class="${u.score >= 1000 ? 'gold' : 'red'}">${u.score}</td><td>${u.games}</td><td>${rate}%</td><td>${u.bestFan}番</td></tr>`;
           }).join('') + `</table>`;
       } else {
         if (!MJ.Auth.user) { body.innerHTML = '<div style="text-align:center;padding:24px;color:#c9b98a">请先登录后查看我的战绩</div>'; return; }
@@ -644,7 +650,10 @@
       onStatus: (msg) => ui.toast && ui.toast(msg),
       onError: (msg) => { setJoinBusy(false); alert(msg); toLobby(true); },
       onAuthUpdate: () => renderAcctBar(),
+      onChat: (item) => appendChatMsg(item),
+      onChatHistory: (list) => renderChatHistory(list),
     });
+    clearChatUI();
     ui.attach(game);
   }
 
@@ -708,7 +717,109 @@
   $('#exPerm').onclick = () => toLobby(true);
 
   $('#btnStart').onclick = () => { MJ.Audio.init(); MJ.Audio.button(); startSolo(); };
-  $('#btnReset').onclick = () => { localStorage.removeItem('scmj_scores'); alert('本地单机积分已清零'); };
+  $('#btnReset').onclick = () => { localStorage.setItem('scmj_scores_v2', '[1000,1000,1000,1000]'); localStorage.removeItem('scmj_scores'); alert('本地单机筹码已重置为默认 1000'); };
+  // ===== 局内 & 好友房自由文字聊天框 =====
+  let chatHistory = [];
+  function renderChatQuick() {
+    const q = $('#chatQuick');
+    if (!q) return;
+    const phrases = MJ.BANTER ? MJ.BANTER.quick : ['巴适得板！', '安逸！', '搞快点哟~'];
+    q.innerHTML = phrases.map((t) => `<button type="button">${esc(t)}</button>`).join('');
+    q.onclick = (ev) => {
+      const bt = ev.target.closest('button');
+      if (!bt) return;
+      sendChatText(bt.textContent);
+    };
+  }
+  function clearChatUI() {
+    chatHistory = [];
+    const el = $('#chatMsgs');
+    if (el) el.innerHTML = '<div class="chat-empty">打字或点下方短语即可和牌友畅聊~</div>';
+    if ($('#chatDot')) $('#chatDot').style.display = 'none';
+  }
+  function renderChatHistory(list) {
+    chatHistory = (list || []).slice(-50);
+    const el = $('#chatMsgs');
+    if (!el) return;
+    if (!chatHistory.length) {
+      el.innerHTML = '<div class="chat-empty">打字或点下方短语即可和牌友畅聊~</div>';
+      return;
+    }
+    el.innerHTML = '';
+    for (const m of chatHistory) {
+      const row = document.createElement('div');
+      row.className = 'cm-row' + (m.isMe ? ' me' : '');
+      const nm = document.createElement('b');
+      nm.textContent = (m.isMe ? '我' : (m.name || '牌友')) + '：';
+      const tx = document.createElement('span');
+      tx.textContent = m.text;
+      row.appendChild(nm);
+      row.appendChild(tx);
+      el.appendChild(row);
+    }
+    el.scrollTop = el.scrollHeight;
+  }
+  function appendChatMsg(item) {
+    const el = $('#chatMsgs');
+    if (el && chatHistory.length === 0) el.innerHTML = '';
+    chatHistory.push(item);
+    if (chatHistory.length > 50) chatHistory.shift();
+    if (el) {
+      const row = document.createElement('div');
+      row.className = 'cm-row' + (item.isMe ? ' me' : '');
+      const nm = document.createElement('b');
+      nm.textContent = (item.isMe ? '我' : (item.name || '牌友')) + '：';
+      const tx = document.createElement('span');
+      tx.textContent = item.text;
+      row.appendChild(nm);
+      row.appendChild(tx);
+      el.appendChild(row);
+      el.scrollTop = el.scrollHeight;
+    }
+    const pop = $('#chatPop');
+    if (pop && !pop.classList.contains('show') && !item.isMe && $('#chatDot')) {
+      $('#chatDot').style.display = '';
+    }
+  }
+  function toggleChatBox(forceOpen) {
+    const pop = $('#chatPop');
+    if (!pop) return;
+    const open = forceOpen !== undefined ? forceOpen : !pop.classList.contains('show');
+    pop.classList.toggle('show', open);
+    if (open) {
+      renderChatQuick();
+      if ($('#chatDot')) $('#chatDot').style.display = 'none';
+      const el = $('#chatMsgs');
+      if (el) el.scrollTop = el.scrollHeight;
+      setTimeout(() => { try { $('#chatInput') && $('#chatInput').focus(); } catch {} }, 60);
+    }
+  }
+  function sendChatText(raw) {
+    const text = String(raw || '').trim().slice(0, 120);
+    if (!text) return;
+    if (game) {
+      if (game.isOnline) {
+        game.chat(text);
+      } else {
+        const myName = (game.players[0] && game.players[0].name) || '我';
+        appendChatMsg({ name: myName, text, isMe: true, ts: Date.now() });
+        ui.say(0, text);
+        if (text.length <= 16) MJ.Audio.speak(text, 1.0, true);
+        ui.log(`<b>我</b>：${esc(text)}`);
+      }
+    }
+  }
+  if ($('#chatClose')) $('#chatClose').onclick = () => toggleChatBox(false);
+  if ($('#rmChatBtn')) $('#rmChatBtn').onclick = () => toggleChatBox();
+  if ($('#chatForm')) {
+    $('#chatForm').onsubmit = (e) => {
+      e.preventDefault();
+      const inp = $('#chatInput');
+      if (!inp) return;
+      sendChatText(inp.value);
+      inp.value = '';
+    };
+  }
   $('#btnRules').onclick = () => $('#rules').classList.add('show');
   $('#btnRules2').onclick = () => $('#rules').classList.add('show');
   $('#rulesClose').onclick = () => $('#rules').classList.remove('show');
@@ -768,20 +879,7 @@
       if (game) { game.setAuto(!game.auto); ui.render(); }
       syncTop();
     } else if (k === 'chat') {
-      const pop = $('#chatPop');
-      if (pop.classList.contains('show')) { pop.classList.remove('show'); return; }
-      const phrases = MJ.BANTER ? MJ.BANTER.quick : ['巴适得板！', '安逸！', '搞快点哟~'];
-      pop.innerHTML = phrases.map((t) => `<button>${t}</button>`).join('');
-      pop.classList.add('show');
-      pop.onclick = (ev) => {
-        const bt = ev.target.closest('button');
-        if (!bt) return;
-        pop.classList.remove('show');
-        if (game) {
-          if (game.isOnline) game.chat(bt.textContent);
-          else { ui.say(0, bt.textContent); MJ.Audio.speak(bt.textContent, 1.0, true); ui.log(`<b>我</b>：${bt.textContent}`); }
-        }
-      };
+      toggleChatBox();
     } else if (k === 'rules') $('#rules').classList.add('show');
   });
 
