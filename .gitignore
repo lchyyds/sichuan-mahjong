@@ -5,4 +5,8 @@ dist/
 .cf/
 .cloudflare/
 .wrangler/
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.log
