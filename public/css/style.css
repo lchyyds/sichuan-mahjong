@@ -411,8 +411,20 @@ select option { background: #1e120a; color: #ffe8b0; }
 .rules-card h3 { color: #ffb74d; margin: 12px 0 4px; }
 .rules-card .x { position: absolute; right: 14px; top: 12px; background: none; border: none; color: #ccc; font-size: 20px; cursor: pointer; }
 .ftab { border-collapse: collapse; width: 100%; }
-.ftab td { border-bottom: 1px solid #3a2a1c; padding: 3px 8px; }
-.ftab td:nth-child(2) { color: #ffd54a; white-space: nowrap; }
+.ftab td { border-bottom: 1px solid rgba(235,200,125,.14); padding: 7px 6px; vertical-align: middle; }
+.ftab .fn { font-weight: 600; color: #fae7b6; white-space: nowrap; }
+.ftab .ff { color: #ffd54a; white-space: nowrap; font-weight: 600; }
+.ftab .ft { width: 100%; }
+.ft-tiles { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin-bottom: 2px; }
+.ft-tiles .fg { display: inline-flex; align-items: center; white-space: nowrap; }
+.ft-tiles .itile { width: 22px; height: 30px; margin: 0 1px; box-shadow: 0 2px 0 #1f7e4d, 0 3px 4px rgba(0,0,0,.35); }
+.ft-tiles .fg-hu .itile { box-shadow: 0 0 0 1.5px #ff6e40, 0 2px 0 #1f7e4d; }
+.ft-desc { display: block; font-size: 11.5px; color: rgba(226,210,176,.78); line-height: 1.35; }
+@media (max-width: 600px) {
+  .rules-card { padding: 14px 12px; }
+  .ftab td { padding: 6px 4px; font-size: 12.5px; }
+  .ft-tiles .itile { width: 18px; height: 25px; }
+}
 
 /* ===== 进阶体验升级样式 ===== */
 .samehl { filter: brightness(1.18) drop-shadow(0 0 8px #ffe066) !important; box-shadow: 0 0 0 2.5px #ffd54a, 0 0 14px #ffd54a, 0 var(--th, 4px) 0 #2a9460 !important; z-index: 4; }

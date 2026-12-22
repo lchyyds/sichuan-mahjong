@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0a3d26">
 <title>四川麻将 · 血战到底</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='6' y='4' width='52' height='56' rx='10' fill='%23fff8e7' stroke='%230e7a48' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='32' text-anchor='middle' fill='%23d62828' font-family='serif' font-weight='bold'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=4.1">
+<link rel="stylesheet" href="css/style.css?v=4.2">
 </head>
 <body>
 <div id="app">
@@ -18,7 +18,7 @@
       <button data-top="lobby" title="返回大厅">🏠<span class="tb-l">大厅</span></button>
       <button data-top="mic" id="topMic" style="display:none" title="实时语音麦克风">🎤 闭麦</button>
       <button data-top="chat" id="topChat" title="牌桌聊天"><span class="chat-ico-wrap">💬<i id="chatDot" class="chat-dot" style="display:none"></i></span><span class="tb-l">聊天</span></button>
-      <button data-top="hint" class="on" title="AI 提示器">💡<span class="tb-l">提示</span></button>
+      <button data-top="hint" title="AI 提示器（默认关闭，需要时再开）">💡<span class="tb-l">提示</span></button>
       <button data-top="auto" title="托管（雀神AI代打）">🤖<span class="tb-l">托管</span></button>
       <button data-top="sfx" id="topSfx" class="on" title="音效与语音报牌">🔊<span class="tb-l">音效</span></button>
       <button data-top="music" id="topMusic" class="on" title="背景音乐">🎵<span class="tb-l">音乐</span></button>
@@ -99,7 +99,7 @@
       </div>
       <div class="lb-sec opt-panel">
         <div class="opt-toggles">
-          <label><input type="checkbox" id="optHint" checked> AI 提示器</label>
+          <label><input type="checkbox" id="optHint"> AI 提示器</label>
           <label><input type="checkbox" id="optSwap" checked> 换三张</label>
           <label><input type="checkbox" id="optJiadi" checked> 自摸加底</label>
           <label><input type="checkbox" id="optMusic" checked> 背景音乐</label>
@@ -280,20 +280,8 @@
       <li><b>杠</b>：直杠（刮风）点杠者付 2；巴杠（刮风）每家付 1，可被抢杠胡；暗杠（下雨）每家付 2。</li>
       <li><b>流局</b>：查花猪（手里仍有缺门者赔每家封顶）、查大叫（未听牌者赔听牌者最大番）、未听牌者退还杠钱（退税）。</li>
     </ul>
-    <h3>番型（每番翻倍，1 番 = 2 分，0 番 = 1 分）</h3>
-    <table class="ftab">
-      <tr><td>平胡</td><td>0 番</td><td>普通 4 组 + 1 对</td></tr>
-      <tr><td>对对胡</td><td>1 番</td><td>全部是刻子 + 1 对</td></tr>
-      <tr><td>清一色</td><td>2 番</td><td>全部同一花色</td></tr>
-      <tr><td>七对</td><td>2 番</td><td>7 个对子</td></tr>
-      <tr><td>龙七对</td><td>3 番</td><td>七对中含 4 张相同</td></tr>
-      <tr><td>带幺九</td><td>2 番</td><td>每组牌和将都带 1 或 9</td></tr>
-      <tr><td>将对</td><td>3 番</td><td>对对胡且全是 2、5、8</td></tr>
-      <tr><td>金钩钓</td><td>+1 番</td><td>碰杠 4 组，单钓 1 张</td></tr>
-      <tr><td>根</td><td>+1 番/个</td><td>4 张相同的牌（含杠）</td></tr>
-      <tr><td>杠上花 / 杠上炮 / 抢杠胡 / 海底</td><td>+1 番</td><td></td></tr>
-      <tr><td>天胡 / 地胡</td><td>封顶</td><td></td></tr>
-    </table>
+    <h3>番型示例（每番翻倍：0 番 = 1 分，1 番 = 2 分，2 番 = 4 分…）</h3>
+    <table class="ftab" id="fanTable"><tbody id="fanTableBody"></tbody></table>
     <p>自摸：其他未胡的每家都付；勾选"自摸加底"时每家额外 +1。</p>
     <h3>电脑难度</h3>
     <ul>
@@ -315,6 +303,6 @@
 <script src="js/voice.js?v=3.1"></script>
 <script src="js/online.js?v=4.0"></script>
 <script src="js/ui.js?v=4.0"></script>
-<script src="js/main.js?v=4.1"></script>
+<script src="js/main.js?v=4.2"></script>
 </body>
 </html>

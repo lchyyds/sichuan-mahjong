@@ -8,8 +8,13 @@
   let game = null;
   let pendingRoomAfterAuth = null;
 
-  const DEF = { levels: [3, 3, 3], hint: true, swap3: true, zimoJiaDi: true, voice: true, music: true, sfx: true, cap: 4, timeLimit: 0, speed: 'normal' };
+  const DEF = { levels: [3, 3, 3], hint: false, hintDefOff: true, swap3: true, zimoJiaDi: true, voice: true, music: true, sfx: true, cap: 4, timeLimit: 0, speed: 'normal' };
   const cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem('scmj_cfg') || '{}'));
+  if (!cfg.hintDefOff) {
+    cfg.hint = false;
+    cfg.hintDefOff = true;
+    try { localStorage.setItem('scmj_cfg', JSON.stringify(cfg)); } catch {}
+  }
   // 启动时立即同步音频状态，避免关闭后刷新又响起
   MJ.Audio.musicOn = !!cfg.music;
   MJ.Audio.sfxOn = cfg.sfx !== false;
@@ -921,6 +926,30 @@
   window.addEventListener('pagehide', () => {
     try { navigator.sendBeacon && navigator.sendBeacon(`/api/online/leave?cid=${encodeURIComponent(clientId)}`); } catch {}
   });
+
+  // ===== 规则番型真实麻将牌示例渲染 =====
+  function renderFanTable() {
+    const tb = $('#fanTableBody');
+    if (!tb || !MJ.inlineTile) return;
+    const grp = (arr) => `<span class="fg">${arr.map((t) => MJ.inlineTile(t)).join('')}</span>`;
+    const rows = [
+      ['平胡', '0 番', `${grp([0,1,2])}${grp([3,4,5])}${grp([10,11,12])}${grp([14,15,16])}${grp([17,17])}`, '普通 4 组顺/刻 + 1 对'],
+      ['对对胡', '1 番', `${grp([0,0,0])}${grp([3,3,3])}${grp([15,15,15])}${grp([17,17,17])}${grp([1,1])}`, '4 组全是刻子/杠 + 1 对'],
+      ['清一色', '2 番', `${grp([0,1,2])}${grp([3,4,5])}${grp([6,7,8])}${grp([1,1,1])}${grp([4,4])}`, '整副牌全部同一花色（万/条/筒）'],
+      ['七对', '2 番', `${grp([0,0])}${grp([2,2])}${grp([5,5])}${grp([10,10])}${grp([12,12])}${grp([15,15])}${grp([17,17])}`, '7 个对子组成胡牌'],
+      ['龙七对', '3 番', `${grp([1,1,1,1])}${grp([4,4])}${grp([11,11])}${grp([14,14])}${grp([16,16])}${grp([17,17])}`, '七对中含有 4 张相同（自带 1 根）'],
+      ['带幺九', '2 番', `${grp([0,1,2])}${grp([6,7,8])}${grp([9,9,9])}${grp([15,16,17])}${grp([8,8])}`, '每组牌和将都带 1 或 9'],
+      ['将对', '3 番', `${grp([1,1,1])}${grp([4,4,4])}${grp([10,10,10])}${grp([16,16,16])}${grp([13,13])}`, '对对胡且全由 2、5、8 组成'],
+      ['金钩钓', '+1 番', `${grp([2,2,2])}${grp([5,5,5])}${grp([12,12,12])}${grp([16,16,16])}<span class="fg fg-hu">${MJ.inlineTile(6)}${MJ.inlineTile(6)}</span>`, '碰/杠满 4 组，手里单钓 1 张胡'],
+      ['根', '+1 番/个', `${grp([4,4,4,4])}`, '手里或杠出 4 张相同的牌（可叠加）'],
+      ['杠上花 / 杠上炮 / 抢杠胡 / 海底', '+1 番', '', '杠后补牌自摸 / 杠后打出点炮 / 抢别人巴杠 / 摸最后一张'],
+      ['天胡 / 地胡', '封顶', '', '庄家起手自摸 / 闲家接庄家第一张或首摸自摸'],
+    ];
+    tb.innerHTML = rows.map(([name, fan, tiles, desc]) =>
+      `<tr><td class="fn">${name}</td><td class="ff">${fan}</td><td class="ft">${tiles ? `<div class="ft-tiles">${tiles}</div>` : ''}<small class="ft-desc">${desc}</small></td></tr>`
+    ).join('');
+  }
+  renderFanTable();
 
   // ===== 初始化：检查后端登录态 & 自动识别邀请链接 ?room=XXXX =====
   syncTop();
