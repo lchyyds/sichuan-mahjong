@@ -52,17 +52,19 @@ export async function handleAdminUsers(request, env) {
     const like = `%${q.slice(0, 32)}%`;
     rows = await env.DB.prepare(
       `SELECT u.id, u.username, u.nickname, u.bio, u.score, u.games, u.wins, u.best_fan, u.is_admin, u.created_at,
+              u.last_login_ip, u.last_login_device, u.last_login_at,
               (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at >= ?) AS active_sessions
        FROM users u
-       WHERE u.username LIKE ? OR u.nickname LIKE ?
+       WHERE u.username LIKE ? OR u.nickname LIKE ? OR u.last_login_ip LIKE ?
        ORDER BY u.created_at DESC
        LIMIT 100`
     )
-      .bind(now, like, like)
+      .bind(now, like, like, like)
       .all();
   } else {
     rows = await env.DB.prepare(
       `SELECT u.id, u.username, u.nickname, u.bio, u.score, u.games, u.wins, u.best_fan, u.is_admin, u.created_at,
+              u.last_login_ip, u.last_login_device, u.last_login_at,
               (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at >= ?) AS active_sessions
        FROM users u
        ORDER BY u.created_at DESC
@@ -84,6 +86,55 @@ export async function handleAdminUsers(request, env) {
       bestFan: r.best_fan,
       isAdmin: !!r.is_admin,
       activeSessions: r.active_sessions || 0,
+      lastLoginIp: r.last_login_ip || "",
+      lastLoginDevice: r.last_login_device || "",
+      lastLoginAt: r.last_login_at || 0,
+      createdAt: r.created_at,
+    })),
+  });
+}
+
+export async function handleAdminLogins(request, env) {
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+
+  const q = new URL(request.url).searchParams.get("q")?.trim() || "";
+  let rows;
+  if (q) {
+    const like = `%${q.slice(0, 48)}%`;
+    rows = await env.DB.prepare(
+      `SELECT l.id, l.user_id, l.action, l.ip, l.device, l.user_agent, l.created_at,
+              u.username, u.nickname, u.is_admin
+       FROM login_logs l
+       JOIN users u ON u.id = l.user_id
+       WHERE u.username LIKE ? OR u.nickname LIKE ? OR l.ip LIKE ? OR l.device LIKE ?
+       ORDER BY l.created_at DESC
+       LIMIT 100`
+    )
+      .bind(like, like, like, like)
+      .all();
+  } else {
+    rows = await env.DB.prepare(
+      `SELECT l.id, l.user_id, l.action, l.ip, l.device, l.user_agent, l.created_at,
+              u.username, u.nickname, u.is_admin
+       FROM login_logs l
+       JOIN users u ON u.id = l.user_id
+       ORDER BY l.created_at DESC
+       LIMIT 100`
+    ).all();
+  }
+
+  return json({
+    list: (rows.results || []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      username: r.username,
+      nickname: r.nickname,
+      isAdmin: !!r.is_admin,
+      action: r.action,
+      ip: r.ip || "",
+      device: r.device || "未知设备",
+      userAgent: r.user_agent || "",
       createdAt: r.created_at,
     })),
   });

@@ -180,6 +180,81 @@ async function readJson(request) {
   }
 }
 
+export function getClientIp(request) {
+  const cfIp = request.headers.get("CF-Connecting-IP");
+  if (cfIp) return sanitizeIp(cfIp);
+  const realIp = request.headers.get("X-Real-IP");
+  if (realIp) return sanitizeIp(realIp);
+  const xff = request.headers.get("X-Forwarded-For");
+  if (xff) {
+    // Use the last hop appended by our single-hop Nginx proxy to avoid spoofed left-most headers
+    const parts = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length) return sanitizeIp(parts[parts.length - 1]);
+  }
+  return "";
+}
+
+function sanitizeIp(raw) {
+  const ip = String(raw || "").trim().slice(0, 64);
+  return /^[0-9a-fA-F:.\[\]]+$/.test(ip) ? ip : "";
+}
+
+export function parseDevice(uaRaw) {
+  const ua = String(uaRaw || "");
+  if (!ua) return "未知设备";
+  let dev = "其他设备";
+  let os = "";
+  if (/iPhone/i.test(ua)) {
+    dev = "iPhone";
+    const m = ua.match(/OS (\d+[_.]\d+)/i);
+    if (m) os = "iOS " + m[1].replace("_", ".");
+  } else if (/iPad/i.test(ua)) {
+    dev = "iPad";
+    const m = ua.match(/OS (\d+[_.]\d+)/i);
+    if (m) os = "iPadOS " + m[1].replace("_", ".");
+  } else if (/Android/i.test(ua)) {
+    dev = "安卓手机";
+    if (/HarmonyOS/i.test(ua)) os = "HarmonyOS";
+    else {
+      const m = ua.match(/Android (\d+(?:\.\d+)?)/i);
+      if (m) os = "Android " + m[1];
+    }
+  } else if (/Windows NT 10/i.test(ua)) {
+    dev = "Windows 电脑";
+  } else if (/Windows/i.test(ua)) {
+    dev = "Windows 电脑";
+  } else if (/Macintosh|Mac OS X/i.test(ua)) {
+    dev = "Mac 电脑";
+  } else if (/Linux/i.test(ua)) {
+    dev = "Linux";
+  }
+
+  let browser = "";
+  if (/MicroMessenger/i.test(ua)) browser = "微信";
+  else if (/QQ\//i.test(ua) || /MQQBrowser/i.test(ua)) browser = "QQ";
+  else if (/Edg(A|iOS)?\//i.test(ua)) browser = "Edge";
+  else if (/CriOS|Chrome\//i.test(ua)) browser = "Chrome";
+  else if (/FxiOS|Firefox\//i.test(ua)) browser = "Firefox";
+  else if (/Safari\//i.test(ua)) browser = "Safari";
+
+  return [dev, os, browser].filter(Boolean).join(" · ").slice(0, 64);
+}
+
+async function recordLoginAudit(env, userId, action, request, now) {
+  const ip = getClientIp(request);
+  const ua = String(request.headers.get("User-Agent") || "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 240);
+  const device = parseDevice(ua);
+  const logId = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE users SET last_login_ip = ?, last_login_device = ?, last_login_at = ? WHERE id = ?"
+    ).bind(ip, device, now, userId),
+    env.DB.prepare(
+      "INSERT INTO login_logs (id, user_id, action, ip, device, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(logId, userId, action, ip, device, ua, now),
+  ]);
+}
+
 export async function handleRegister(request, env) {
   const body = await readJson(request);
   if (!body) return json({ error: "请求格式错误" }, 400);
@@ -210,6 +285,7 @@ export async function handleRegister(request, env) {
     .run();
 
   const token = await createSession(env, id);
+  await recordLoginAudit(env, id, "register", request, now);
   const user = { id, username: usernameKey, nickname, avatar, bio, score: DEFAULT_SCORE, games: 0, wins: 0, best_fan: 0, is_admin: 0 };
   return json(
     { user: publicUser(user) },
@@ -237,6 +313,7 @@ export async function handleLogin(request, env) {
   }
 
   const token = await createSession(env, row.id);
+  await recordLoginAudit(env, row.id, "login", request, Date.now());
   return json(
     { user: publicUser(row) },
     200,

@@ -10,7 +10,7 @@
   html, body { margin: 0; min-height: 100%; font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; color: #f6ead0; background: radial-gradient(ellipse at top, #23140b 0%, #0d0805 65%); }
   a { color: #f2c96b; text-decoration: none; }
   header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 22px; background: rgba(18,10,6,.88); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(235,200,125,.22); }
-  header h1 { margin: 0; font: 700 20px "STKaiti", "KaiTi", serif; color: #fae7b6; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; }
+  header h1 { margin: 0; font: 700 20px "Kaiti SC", "STKaiti", "KaiTi", serif; color: #fae7b6; letter-spacing: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   header h1 small { font: 500 12px sans-serif; color: rgba(235,215,175,.72); letter-spacing: 0; }
   .h-ops { display: flex; align-items: center; gap: 8px; }
   .btn { cursor: pointer; border: none; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 600; background: rgba(255,244,214,.09); color: #f5e5be; box-shadow: inset 0 0 0 1px rgba(235,200,125,.28); transition: background .15s; }
@@ -20,7 +20,7 @@
   .btn.sm { padding: 4px 10px; font-size: 12px; }
   main { max-width: 1180px; margin: 0 auto; padding: 20px 18px 40px; }
   .gate { max-width: 440px; margin: 80px auto; text-align: center; padding: 28px 24px; border-radius: 18px; background: rgba(26,15,9,.78); border: 1px solid rgba(235,200,125,.26); }
-  .gate h2 { margin: 0 0 8px; font-family: "STKaiti", "KaiTi", serif; color: #fae7b6; }
+  .gate h2 { margin: 0 0 8px; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; color: #fae7b6; }
   .gate p { color: rgba(230,214,180,.78); font-size: 13.5px; line-height: 1.65; margin: 0 0 18px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
   .kpi { padding: 14px 16px; border-radius: 14px; background: rgba(26,15,9,.72); border: 1px solid rgba(235,200,125,.2); }
@@ -42,6 +42,16 @@
   .tag.admin { background: rgba(242,201,107,.22); color: #ffe49c; }
   .tag.room { background: rgba(46,189,107,.2); color: #8dffb5; }
   .tag.solo { background: rgba(120,170,255,.18); color: #a9ccff; }
+  .tag.reg { background: rgba(120,210,255,.18); color: #a8e6ff; }
+  .tag.login { background: rgba(46,189,107,.16); color: #9cf5ba; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #ffe8b0; }
+  @media (max-width: 600px) {
+    header { padding: 10px 14px; }
+    header h1 { font-size: 17px; }
+    input[type="text"], input[type="number"] { font-size: 16px; }
+    table { font-size: 13.5px; }
+    th { font-size: 12.5px; }
+  }
   .ops { display: flex; gap: 6px; }
   .room-res { margin-left: 8px; font-size: 12.5px; color: #ffe49c; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: rgba(20,12,7,.95); border: 1px solid rgba(235,200,125,.45); color: #fae7b6; padding: 8px 18px; border-radius: 999px; font-size: 13px; z-index: 90; }
@@ -86,8 +96,24 @@
       </div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>昵称 / 用户名</th><th>身份</th><th>筹码积分</th><th>战绩(胜/局)</th><th>最高番</th><th>在线会话</th><th>注册时间</th><th>操作</th></tr></thead>
+          <thead><tr><th>昵称 / 用户名</th><th>身份</th><th>筹码积分</th><th>战绩(胜/局)</th><th>最高番</th><th>在线会话</th><th>最近登录 IP</th><th>最近登录设备</th><th>注册时间</th><th>操作</th></tr></thead>
           <tbody id="userRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="p-head">
+        <h2>最近登录日志（设备与 IP，仅管理员可见）</h2>
+        <form class="search-row" id="loginSearchForm">
+          <input type="text" id="loginQ" placeholder="搜用户 / IP / 设备">
+          <button class="btn" type="submit">搜索</button>
+        </form>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>时间</th><th>动作</th><th>玩家</th><th>IP 地址</th><th>设备 / 浏览器</th></tr></thead>
+          <tbody id="loginRows"></tbody>
         </table>
       </div>
     </section>
@@ -142,6 +168,8 @@
         <td>${u.wins} / ${u.games} (${rate}%)</td>
         <td>${u.bestFan}番</td>
         <td>${u.activeSessions}</td>
+        <td class="mono">${esc(u.lastLoginIp || '-')}</td>
+        <td title="最近登录：${u.lastLoginAt ? fmtTime(u.lastLoginAt) : '无记录'}">${esc(u.lastLoginDevice || '-')}</td>
         <td>${fmtTime(u.createdAt)}</td>
         <td class="ops">
           <button class="btn sm" data-setscore="${esc(u.id)}" data-cur="${u.score}" data-name="${esc(u.nickname)}">改分</button>
@@ -149,7 +177,19 @@
           <button class="btn sm danger" data-revoke="${esc(u.id)}" data-name="${esc(u.nickname)}">踢下线</button>
         </td>
       </tr>`;
-    }).join('') || '<tr><td colspan="8" style="text-align:center;color:#b9a582">暂无匹配用户</td></tr>';
+    }).join('') || '<tr><td colspan="10" style="text-align:center;color:#b9a582">暂无匹配用户</td></tr>';
+  }
+
+  async function loadLogins(q = '') {
+    const d = await api('/api/admin/logins' + (q ? `?q=${encodeURIComponent(q)}` : ''));
+    const tb = $('#loginRows');
+    tb.innerHTML = (d.list || []).map((l) => `<tr>
+      <td>${fmtTime(l.createdAt)}</td>
+      <td><span class="tag ${l.action === 'register' ? 'reg' : 'login'}">${l.action === 'register' ? '注册' : '登录'}</span></td>
+      <td><b>${esc(l.nickname)}</b> <span style="color:rgba(220,200,160,.62)">(${esc(l.username)})</span></td>
+      <td class="mono">${esc(l.ip || '-')}</td>
+      <td title="${esc(l.userAgent || '')}">${esc(l.device || '未知设备')}</td>
+    </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:#b9a582">暂无登录记录</td></tr>';
   }
 
   async function loadMatches() {
@@ -184,7 +224,7 @@
         ['单机对局', s.soloMatches, '本地结算上报'],
         ['有效会话', s.activeSessions, '30天内登录态'],
       ].map(([l, v, sub]) => `<div class="kpi"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`).join('');
-      await Promise.all([loadUsers($('#userQ').value.trim()), loadMatches()]);
+      await Promise.all([loadUsers($('#userQ').value.trim()), loadLogins($('#loginQ').value.trim()), loadMatches()]);
     } catch (err) {
       $('#dash').style.display = 'none';
       $('#gateBox').style.display = '';
@@ -200,6 +240,7 @@
 
   $('#btnRefresh').onclick = () => loadAll();
   $('#userSearchForm').onsubmit = (e) => { e.preventDefault(); loadUsers($('#userQ').value.trim()); };
+  $('#loginSearchForm').onsubmit = (e) => { e.preventDefault(); loadLogins($('#loginQ').value.trim()); };
   $('#btnCheckRoom').onclick = async () => {
     const code = $('#roomCode').value.replace(/\D/g, '').slice(0, 4);
     if (code.length !== 4) { toast('请输入 4 位数字房号'); return; }

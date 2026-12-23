@@ -11,7 +11,7 @@ button { font-family: inherit; }
   radial-gradient(ellipse at 50% 45%, #2f9a68 0%, #1f7a50 45%, #105536 80%, #0a3d26 100%);
   box-shadow: inset 0 0 80px rgba(0,0,0,.35); }
 #table::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 68% 58% at 50% 42%, rgba(255,244,200,.08), transparent 65%, rgba(0,0,0,.22) 100%); }
-.emblem { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 88px); font: bold 62px "STKaiti", "KaiTi", serif; color: rgba(255,236,180,.065); text-shadow: 0 1px 0 rgba(0,0,0,.25); letter-spacing: 20px; white-space: nowrap; }
+.emblem { position: absolute; left: 50%; top: 50%; transform: translate(-50%, 88px); font: bold 62px "Kaiti SC", "STKaiti", "KaiTi", serif; color: rgba(255,236,180,.065); text-shadow: 0 1px 0 rgba(0,0,0,.25); letter-spacing: 20px; white-space: nowrap; }
 
 /* ===== 2.5D 玉质象牙麻将牌 ===== */
 .tile { position: relative; flex: none; border-radius: 6px; --th: 4px;
@@ -44,7 +44,7 @@ button { font-family: inherit; }
 .tile.big.wonhand { cursor: default; filter: brightness(.85); }
 .tile.big.recbest::before { content: ''; position: absolute; inset: -4px; border: 3px solid #ffd54a; border-radius: 11px; box-shadow: 0 0 14px #ffcf3a; animation: glow 1.2s ease-in-out infinite alternate; pointer-events: none; }
 .tile.big.swap::before { content: ''; position: absolute; inset: -3px; border: 3px solid #4fc3ff; border-radius: 10px; }
-.tile .hl { position: absolute; top: 100%; margin-top: 12px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: bold; background: rgba(0,0,0,.6); color: #eee; padding: 1px 6px; border-radius: 9px; white-space: nowrap; pointer-events: none; }
+.tile .hl { position: absolute; top: 100%; margin-top: 12px; left: 50%; transform: translateX(-50%); font-size: 13.5px; font-weight: bold; background: rgba(0,0,0,.68); color: #eee; padding: 1px 6px; border-radius: 9px; white-space: nowrap; pointer-events: none; }
 .tile .hl.best { background: linear-gradient(#ffe27a, #f5a623); color: #5a2a00; }
 .tile .hl.good { color: #a6ff9e; }
 @keyframes newt { 50% { box-shadow: 0 0 0 4px #ffe066, 0 0 22px #ffe066, 0 8px 0 #2a9460; } }
@@ -86,7 +86,7 @@ button { font-family: inherit; }
     inset 0 -3px 6px rgba(0,0,0,.65);
   z-index: 3; }
 #compass::before { content: ''; position: absolute; inset: 2px; border-radius: 19px; pointer-events: none; background: linear-gradient(135deg, rgba(255,255,255,.14) 0%, transparent 45%); }
-.cb { position: absolute; background: rgba(255,255,255,.07); border-radius: 6px; display: flex; align-items: center; justify-content: center; font: bold 15px "STKaiti", "KaiTi", serif; color: rgba(255,255,255,.4); transition: all .25s; }
+.cb { position: absolute; background: rgba(255,255,255,.07); border-radius: 6px; display: flex; align-items: center; justify-content: center; font: bold 15px "Kaiti SC", "STKaiti", "KaiTi", serif; color: rgba(255,255,255,.4); transition: all .25s; }
 .cb0 { left: 30px; right: 30px; bottom: 6px; height: 22px; }
 .cb2 { left: 30px; right: 30px; top: 6px; height: 22px; }
 .cb1 { top: 30px; bottom: 30px; right: 6px; width: 22px; }
@@ -110,16 +110,16 @@ button { font-family: inherit; }
 .av.turn { border-color: #8dff6a; box-shadow: 0 0 18px rgba(141,255,106,.45), 0 8px 20px rgba(0,0,0,.48); }
 .av.turn .pic { border-color: #8dff6a; box-shadow: 0 0 14px rgba(141,255,106,.6); }
 .av.won .pic { filter: saturate(.5) brightness(.8); }
-.av .zhuang, .av .que { position: absolute; top: -6px; width: 23px; height: 23px; border-radius: 50%; font: bold 12.5px/19px "STKaiti", "KaiTi", serif; font-style: normal; border: 1.5px solid #fff3d6; box-shadow: 0 2px 5px rgba(0,0,0,.5); }
+.av .zhuang, .av .que { position: absolute; top: -6px; width: 23px; height: 23px; border-radius: 50%; font: bold 12.5px/19px "Kaiti SC", "STKaiti", "KaiTi", serif; font-style: normal; border: 1.5px solid #fff3d6; box-shadow: 0 2px 5px rgba(0,0,0,.5); }
 .av .zhuang { left: -4px; background: linear-gradient(#d83a2e, #941b12); }
 .av .que { right: -4px; }
 .que.q0 { background: #c8102e; } .que.q1 { background: #16794a; } .que.q2 { background: #1d4fa8; } .que.qx { background: #666; }
-.av .nm { margin-top: 4px; font-size: 12.5px; font-weight: 600; color: #f8ecd0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
-.av .nm small { margin-left: 3px; font-size: 10px; background: #2a7de1; padding: 0 4px; border-radius: 5px; color: #fff; }
-.av .sc { display: inline-flex; align-items: center; justify-content: center; margin-top: 3px; font-size: 12.5px; font-weight: 700; color: #ffd978; background: rgba(0,0,0,.42); padding: 1px 9px; border-radius: 999px; border: 1px solid rgba(235,200,125,.18); }
-.av .lv { display: inline-block; margin-top: 3px; font-size: 10.5px; padding: 0 7px; border-radius: 999px; background: #555; color: #fff; }
+.av .nm { margin-top: 4px; font-size: 14.5px; font-weight: 700; color: #f8ecd0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; }
+.av .nm small { margin-left: 3px; font-size: 11px; background: #2a7de1; padding: 0 4px; border-radius: 5px; color: #fff; }
+.av .sc { display: inline-flex; align-items: center; justify-content: center; margin-top: 3px; font-size: 14px; font-weight: 700; color: #ffd978; background: rgba(0,0,0,.46); padding: 1px 9px; border-radius: 999px; border: 1px solid rgba(235,200,125,.22); }
+.av .lv { display: inline-block; margin-top: 3px; font-size: 12px; padding: 0 7px; border-radius: 999px; background: #555; color: #fff; }
 .lv0 { background: #6d8f6d !important; } .lv1 { background: #3d7fbf !important; } .lv2 { background: #8e44ad !important; } .lv3 { background: linear-gradient(90deg, #ff9800, #e53935) !important; box-shadow: 0 0 8px #ff9800; }
-.av .stamp { position: absolute; left: 50%; top: 14px; transform: translateX(-50%) rotate(-14deg); border: 3px solid #ff3b2f; color: #ff3b2f; background: rgba(255,240,220,.9); font: bold 22px/26px "STKaiti", "KaiTi", serif; padding: 0 8px; border-radius: 6px; animation: stamp .4s ease-out; white-space: nowrap; }
+.av .stamp { position: absolute; left: 50%; top: 14px; transform: translateX(-50%) rotate(-14deg); border: 3px solid #ff3b2f; color: #ff3b2f; background: rgba(255,240,220,.9); font: bold 22px/26px "Kaiti SC", "STKaiti", "KaiTi", serif; padding: 0 8px; border-radius: 6px; animation: stamp .4s ease-out; white-space: nowrap; }
 .av .stamp small { font-size: 12px; margin-left: 2px; }
 @keyframes stamp { from { transform: translateX(-50%) rotate(-14deg) scale(2.5); opacity: 0; } }
 .av .passhu { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); font-size: 11px; background: #795548; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
@@ -131,7 +131,7 @@ button { font-family: inherit; }
 /* ===== 操作按钮 ===== */
 #actions { position: absolute; right: 140px; bottom: 168px; display: flex; gap: 16px; align-items: center; z-index: 30; }
 #actions.center { left: 0; right: 0; bottom: 205px; justify-content: center; }
-.abtn { position: relative; width: 92px; height: 92px; border-radius: 50%; font: bold 46px/1 "STKaiti", "KaiTi", serif; color: #fff; border: 4px solid rgba(255,255,255,.9); cursor: pointer; text-shadow: 0 3px 0 rgba(0,0,0,.35); box-shadow: 0 6px 0 rgba(0,0,0,.35), inset 0 -10px 18px rgba(0,0,0,.25), inset 0 10px 14px rgba(255,255,255,.45); animation: pop .28s ease-out; transition: transform .1s; }
+.abtn { position: relative; width: 92px; height: 92px; border-radius: 50%; font: bold 46px/1 "Kaiti SC", "STKaiti", "KaiTi", serif; color: #fff; border: 4px solid rgba(255,255,255,.9); cursor: pointer; text-shadow: 0 3px 0 rgba(0,0,0,.35); box-shadow: 0 6px 0 rgba(0,0,0,.35), inset 0 -10px 18px rgba(0,0,0,.25), inset 0 10px 14px rgba(255,255,255,.45); animation: pop .28s ease-out; transition: transform .1s; }
 .abtn:hover { transform: scale(1.08); }
 .abtn:active { transform: scale(.95); }
 .b-hu { background: radial-gradient(circle at 35% 30%, #ffc27a, #f0521d 55%, #a8200a); width: 104px; height: 104px; font-size: 52px; }
@@ -152,17 +152,17 @@ button { font-family: inherit; }
 .pill.disabled { filter: grayscale(1) brightness(.7); pointer-events: none; }
 .pill.big { font-size: 24px; padding: 14px 48px; }
 .dq { display: flex; gap: 26px; }
-.dqb { position: relative; width: 112px; height: 112px; border-radius: 22px; border: 4px solid #fff; cursor: pointer; font: bold 20px "STKaiti", "KaiTi", serif; color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.35), inset 0 10px 14px rgba(255,255,255,.35); animation: pop .3s; }
+.dqb { position: relative; width: 112px; height: 112px; border-radius: 22px; border: 4px solid #fff; cursor: pointer; font: bold 20px "Kaiti SC", "STKaiti", "KaiTi", serif; color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.35), inset 0 10px 14px rgba(255,255,255,.35); animation: pop .3s; }
 .dqb b { display: block; font-size: 50px; line-height: 1.1; }
 .dq0 { background: linear-gradient(#ff6b6b, #b5142b); } .dq1 { background: linear-gradient(#5ed68a, #17793f); } .dq2 { background: linear-gradient(#69a7ff, #1d4fa8); }
 .dqb:hover { transform: translateY(-4px); }
 
 /* ===== 横幅/特效 ===== */
-#banner { position: absolute; left: 50%; top: 196px; transform: translate(-50%, -10px); background: linear-gradient(90deg, transparent, rgba(0,0,0,.7) 15%, rgba(0,0,0,.7) 85%, transparent); padding: 10px 70px; font: bold 22px "STKaiti", "KaiTi", serif; color: #ffe08a; opacity: 0; transition: all .3s; pointer-events: none; z-index: 25; white-space: nowrap; }
+#banner { position: absolute; left: 50%; top: 196px; transform: translate(-50%, -10px); background: linear-gradient(90deg, transparent, rgba(0,0,0,.7) 15%, rgba(0,0,0,.7) 85%, transparent); padding: 10px 70px; font: bold 22px "Kaiti SC", "STKaiti", "KaiTi", serif; color: #ffe08a; opacity: 0; transition: all .3s; pointer-events: none; z-index: 25; white-space: nowrap; }
 #banner.show { opacity: 1; transform: translate(-50%, 0); }
 #fx { position: absolute; inset: 0; pointer-events: none; z-index: 40; }
 .fxt { position: absolute; transform: translate(-50%, -50%); }
-.fxt span { display: block; font: 900 110px/1 "STKaiti", "KaiTi", serif; white-space: nowrap; background: linear-gradient(180deg, #fffbd0 0%, #ffd23f 45%, #ff7b00 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 3px #6e1c00; filter: drop-shadow(0 6px 4px rgba(0,0,0,.6)); animation: fxin 1.45s ease-out forwards; }
+.fxt span { display: block; font: 900 110px/1 "Kaiti SC", "STKaiti", "KaiTi", serif; white-space: nowrap; background: linear-gradient(180deg, #fffbd0 0%, #ffd23f 45%, #ff7b00 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-stroke: 3px #6e1c00; filter: drop-shadow(0 6px 4px rgba(0,0,0,.6)); animation: fxin 1.45s ease-out forwards; }
 .fx-peng span { background-image: linear-gradient(180deg, #e8f6ff, #59b7ff 50%, #1260c9); -webkit-text-stroke-color: #062b5c; }
 .fx-gang span { background-image: linear-gradient(180deg, #f0fff0, #6ef08a 50%, #12904a); -webkit-text-stroke-color: #04361a; }
 .fx-hu span { font-size: 150px; background-image: linear-gradient(180deg, #fff7c4, #ffcc33 40%, #ff4a1c 100%); -webkit-text-stroke-color: #5c0d00; }
@@ -195,9 +195,9 @@ body.hint-closed #hint { display: none; }
   #stageWrap {
     flex: none;
     width: 100%;
-    padding-top: calc(52px + env(safe-area-inset-top));
+    padding-top: calc(56px + env(safe-area-inset-top));
     padding-bottom: max(10px, env(safe-area-inset-bottom));
-    height: calc(min(56.25vw, 48dvh) + 52px + env(safe-area-inset-top));
+    height: calc(min(56.25vw, 48dvh) + 56px + env(safe-area-inset-top));
     background: #0a3d26;
   }
   body.hint-closed #stageWrap { flex: 1; height: auto; }
@@ -205,7 +205,7 @@ body.hint-closed #hint { display: none; }
     left: 0;
     right: 0;
     top: 0;
-    height: calc(52px + env(safe-area-inset-top));
+    height: calc(56px + env(safe-area-inset-top));
     padding: max(4px, env(safe-area-inset-top)) 6px 4px;
     gap: 3px;
     align-items: center;
@@ -217,55 +217,60 @@ body.hint-closed #hint { display: none; }
   #topbar button {
     flex: 1 1 0;
     min-width: 0;
-    height: 42px;
-    min-height: 42px;
+    height: 46px;
+    min-height: 46px;
     padding: 2px 1px;
     flex-direction: column;
-    gap: 1px;
-    font-size: 14px;
+    gap: 2px;
+    font-size: 16px;
     line-height: 1;
     border-radius: 10px;
   }
-  #topbar button .tb-l { font-size: 9.5px; line-height: 1.1; font-weight: 500; }
+  #topbar button .tb-l { font-size: 11px; line-height: 1.1; font-weight: 600; }
   .top-online {
     flex: none;
-    height: 42px;
-    min-height: 42px;
-    min-width: 40px;
+    height: 46px;
+    min-height: 46px;
+    min-width: 44px;
     padding: 2px 5px;
     flex-direction: column;
     justify-content: center;
-    gap: 1px;
-    font-size: 11px;
+    gap: 2px;
+    font-size: 12.5px;
     line-height: 1;
     border-radius: 10px;
   }
-  .top-online .live-dot { width: 5px; height: 5px; }
-  .top-online .tb-l { font-size: 9px; line-height: 1.1; color: #b7ebd0; }
+  .top-online .live-dot { width: 6px; height: 6px; }
+  .top-online .tb-l { font-size: 10px; line-height: 1.1; color: #b7ebd0; }
   #chatPop {
-    top: calc(56px + env(safe-area-inset-top)) !important;
+    top: calc(60px + env(safe-area-inset-top));
     left: 10px;
-    right: 10px !important;
+    right: 10px;
     width: auto;
-    max-height: min(380px, 64dvh);
+    max-height: min(400px, 66dvh);
   }
+  .chat-head { font-size: 15px; }
+  .cm-row { font-size: 14px; }
+  .chat-quick button { font-size: 13px; padding: 5px 11px; }
   .chat-form input, .f-row input, .room-join input { font-size: 16px; }
-  #hint { width: 100%; flex: 1; min-height: 0; height: auto; border-left: none; border-top: 2px solid #c9a24d; padding-bottom: env(safe-area-inset-bottom); }
+  .chat-form button { font-size: 14px; padding: 8px 16px; }
+  #hint { width: 100%; flex: 1; min-height: 0; height: auto; border-left: none; border-top: 2px solid #c9a24d; padding-bottom: env(safe-area-inset-bottom); font-size: 14.5px; }
   .hhead { padding: 8px 12px; gap: 6px; }
-  .hhead span { font-size: 15px; white-space: nowrap; }
-  .bmode button { font-size: 11px; padding: 3px 4px; white-space: nowrap; }
+  .hhead span { font-size: 16px; white-space: nowrap; }
+  .bmode button { font-size: 12.5px; padding: 4px 5px; white-space: nowrap; }
   .htabs { display: flex; background: rgba(0,0,0,.32); border-bottom: 1px solid #2c4537; flex: none; }
-  .htabs button { flex: 1; border: none; background: transparent; color: #9fb5a8; font-size: 12.5px; padding: 7px 0; cursor: pointer; font-weight: bold; }
+  .htabs button { flex: 1; border: none; background: transparent; color: #9fb5a8; font-size: 13.5px; padding: 8px 0; cursor: pointer; font-weight: bold; }
   .htabs button.on { color: #ffe08a; background: rgba(255,214,90,.12); box-shadow: inset 0 -2px 0 #f5a623; }
   .hlog-t { display: none; }
-  #hintBody { -webkit-overflow-scrolling: touch; padding: 8px 12px; }
-  #hintLog { display: none; flex: 1; height: auto; min-height: 0; -webkit-overflow-scrolling: touch; padding: 6px 12px; }
+  #hintBody { -webkit-overflow-scrolling: touch; padding: 10px 12px; font-size: 14.5px; }
+  .ctab { font-size: 13.5px; }
+  #hintLog { display: none; flex: 1; height: auto; min-height: 0; -webkit-overflow-scrolling: touch; padding: 8px 12px; font-size: 13px; }
   #hint.tab-log #hintBody { display: none; }
   #hint.tab-log #hintLog { display: block; }
-  #rotateHint { display: block; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); font-size: 11.5px; padding: 4px 12px; }
+  #rotateHint { display: block; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); font-size: 12.5px; padding: 5px 14px; }
 }
 .hhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: linear-gradient(90deg, #5a3d0a, #2a2108); border-bottom: 1px solid #c9a24d; }
-.hhead span { font: bold 18px "STKaiti", "KaiTi", serif; color: #ffe08a; }
+.hhead span { font: bold 18px "Kaiti SC", "STKaiti", "KaiTi", serif; color: #ffe08a; }
 .hhead small { color: #c9b98a; flex: 1; }
 .hhead button { background: none; border: none; color: #ccc; font-size: 16px; cursor: pointer; }
 #hintBody { flex: 1; overflow-y: auto; padding: 10px 14px; transition: opacity .3s; user-select: text; }
@@ -311,7 +316,7 @@ body.hint-closed #hint { display: none; }
 #modal { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.6); z-index: 100; }
 #modal.show { display: flex; }
 .settle { width: 960px; max-height: 690px; overflow-y: auto; background: linear-gradient(180deg, #4a1d10, #24100a); border: 3px solid #e2b04a; border-radius: 22px; padding: 16px 24px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.7); animation: pop .3s; }
-.stitle { text-align: center; font: 900 46px "STKaiti", "KaiTi", serif; background: linear-gradient(#fff6c0, #ffc531 50%, #ff7b00); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stitle { text-align: center; font: 900 46px "Kaiti SC", "STKaiti", "KaiTi", serif; background: linear-gradient(#fff6c0, #ffc531 50%, #ff7b00); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .stitle.lose { background-image: linear-gradient(#e0f0ff, #8ab4e8); }
 .ssub { text-align: center; color: #d9b98a; margin-bottom: 8px; }
 .srow { display: flex; align-items: center; gap: 14px; padding: 10px 12px; margin: 8px 0; border-radius: 14px; background: rgba(255,255,255,.06); }
@@ -373,8 +378,8 @@ body.hint-closed #hint { display: none; }
 
 /* 书法题字 + 朱砂印章（开放落位，无框） */
 .logo { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 8px; }
-.logo span { display: block; font: 700 clamp(40px, 9.5vw, 62px)/1.08 "STKaiti", "KaiTi", "Songti SC", serif; letter-spacing: clamp(4px, 1.4vw, 10px); white-space: nowrap; color: #fae7b6; text-shadow: 0 4px 18px rgba(0,0,0,.85), 0 1px 0 rgba(90,48,8,.9); }
-.logo em.seal { display: inline-flex; align-items: center; justify-content: center; writing-mode: vertical-rl; font: 700 12.5px/1.15 "STKaiti", "KaiTi", serif; font-style: normal; letter-spacing: 2px; color: #fff5ea; background: #a82020; padding: 6px 4px; border-radius: 3px; border: 1px solid rgba(255,215,190,.42); box-shadow: 0 3px 10px rgba(0,0,0,.55); transform: rotate(3deg); }
+.logo span { display: block; font: 700 clamp(40px, 9.5vw, 62px)/1.08 "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif; letter-spacing: clamp(4px, 1.4vw, 10px); white-space: nowrap; color: #fae7b6; text-shadow: 0 4px 18px rgba(0,0,0,.85), 0 1px 0 rgba(90,48,8,.9); }
+.logo em.seal { display: inline-flex; align-items: center; justify-content: center; writing-mode: vertical-rl; font: 700 12.5px/1.15 "Kaiti SC", "STKaiti", "KaiTi", serif; font-style: normal; letter-spacing: 2px; color: #fff5ea; background: #a82020; padding: 6px 4px; border-radius: 3px; border: 1px solid rgba(255,215,190,.42); box-shadow: 0 3px 10px rgba(0,0,0,.55); transform: rotate(3deg); }
 
 /* 模式切换：简洁下划线导航 */
 .mode-tabs { display: flex; justify-content: center; gap: 38px; margin: 0 0 12px; }
@@ -457,13 +462,13 @@ select option { background: #1e120a; color: #ffe8b0; }
   }
   .acct-me img { width: 30px; height: 30px; flex: none; }
   .acct-info { min-width: 0; overflow: hidden; }
-  .acct-info b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .acct-info > small { display: block; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acct-info b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acct-info > small { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .acct-off {
     order: 1;
     flex: 1 1 0;
     min-width: 0;
-    font-size: 11px;
+    font-size: 12.5px;
     padding: 6px 10px;
     white-space: nowrap;
     overflow: hidden;
@@ -472,17 +477,17 @@ select option { background: #1e120a; color: #ffe8b0; }
   #lobbyOnline {
     order: 2;
     flex: none;
-    min-height: 32px;
-    padding: 0 9px;
-    font-size: 11px;
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
     gap: 4px;
   }
   .sound-fab {
     order: 3;
     flex: none;
-    min-height: 32px;
-    padding: 0 10px;
-    font-size: 11.5px;
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 12.5px;
     display: inline-flex;
     align-items: center;
   }
@@ -496,9 +501,9 @@ select option { background: #1e120a; color: #ffe8b0; }
   .ab-sm {
     flex: 1 1 0;
     text-align: center;
-    min-height: 30px;
-    padding: 5px 6px;
-    font-size: 12px;
+    min-height: 34px;
+    padding: 6px 6px;
+    font-size: 13.5px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -514,29 +519,31 @@ select option { background: #1e120a; color: #ffe8b0; }
   }
   .lb-panel { padding: 15px 15px 14px; border-radius: 18px; }
   .online-panel { padding: 20px 18px 18px; }
+  .online-tip { font-size: 14px; }
   .logo { gap: 10px; margin: 2px 0 8px; }
-  .logo span { font-size: 38px; letter-spacing: 5px; }
-  .logo em.seal { font-size: 11px; padding: 5px 3px; }
+  .logo span { font-size: 40px; letter-spacing: 5px; }
+  .logo em.seal { font-size: 12px; padding: 5px 3px; }
   .mode-tabs { gap: 34px; margin-bottom: 12px; }
-  .mode-tabs button { font-size: 15px; padding: 5px 4px 7px; }
+  .mode-tabs button { font-size: 16.5px; padding: 5px 4px 7px; }
+  .lb-t { font-size: 13.5px; }
   .presets { gap: 4px; }
-  .presets button { font-size: 12.5px; min-height: 32px; padding: 5px 2px; }
-  .presets button.hot::after { top: -6px; right: -1px; font-size: 8.5px; padding: 0 3px; }
+  .presets button { font-size: 14px; min-height: 36px; padding: 5px 2px; }
+  .presets button.hot::after { top: -6px; right: -1px; font-size: 9px; padding: 0 3px; }
   .opps { gap: 8px; margin-top: 14px; }
-  .opp img { width: 48px; height: 48px; }
-  .opp span { font-size: 12px; margin-bottom: 5px; }
-  .opp select { width: 100%; max-width: 92px; font-size: 12.5px; padding: 4px 6px; text-align: center; }
-  .lvdesc { font-size: 10.5px; margin-top: 10px; line-height: 1.45; }
+  .opp img { width: 50px; height: 50px; }
+  .opp span { font-size: 13.5px; margin-bottom: 5px; }
+  .opp select { width: 100%; max-width: 96px; font-size: 13.5px; padding: 5px 6px; text-align: center; }
+  .lvdesc { font-size: 12.5px; margin-top: 10px; line-height: 1.5; }
   .opt-panel { gap: 12px; }
-  .opt-toggles { grid-template-columns: repeat(3, 1fr); font-size: 12px; gap: 10px 6px; justify-items: start; padding: 0 2px; }
-  .opt-toggles label { gap: 5px; min-height: 28px; font-size: 12px; }
-  .opt-toggles input { width: 16px; height: 16px; }
-  .opt-selects { grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 11.5px; }
-  .opt-selects label { flex-direction: column; gap: 4px; font-size: 11.5px; }
-  .opt-selects select { width: 100%; min-width: 0; padding: 5px 6px; font-size: 12.5px; text-align: center; }
+  .opt-toggles { grid-template-columns: repeat(2, 1fr); font-size: 14px; gap: 10px 12px; justify-items: start; padding: 0 6px; }
+  .opt-toggles label { gap: 7px; min-height: 30px; font-size: 14px; }
+  .opt-toggles input { width: 17px; height: 17px; }
+  .opt-selects { grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 13px; }
+  .opt-selects label { flex-direction: column; gap: 4px; font-size: 13px; }
+  .opt-selects select { width: 100%; min-width: 0; padding: 6px 6px; font-size: 13.5px; text-align: center; }
   .lb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; width: 100%; max-width: 340px; margin: 16px auto 0; }
-  .pill.big { grid-column: 1 / -1; font-size: 17px; padding: 12px 24px; width: 100%; max-width: none; min-height: 46px; order: -1; }
-  #lobby .lb-btns .pill.ghost { width: 100%; max-width: none; min-height: 40px; padding: 8px 12px; font-size: 13px; text-align: center; white-space: nowrap; }
+  .pill.big { grid-column: 1 / -1; font-size: 18px; padding: 12px 24px; width: 100%; max-width: none; min-height: 48px; order: -1; }
+  #lobby .lb-btns .pill.ghost { width: 100%; max-width: none; min-height: 42px; padding: 8px 12px; font-size: 14px; text-align: center; white-space: nowrap; }
   .room-join { gap: 8px; }
   .room-join input { flex: 1; width: auto; max-width: 180px; }
   .room-join .pill { flex: none; padding: 0 18px; }
@@ -546,7 +553,7 @@ select option { background: #1e120a; color: #ffe8b0; }
 .overlay { position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.65); }
 .overlay.show { display: flex; }
 .rules-card { position: relative; width: 760px; max-width: 94vw; max-height: 90vh; overflow-y: auto; background: #1d120b; border: 2px solid #e2b04a; border-radius: 18px; padding: 18px 28px; font-size: 14px; line-height: 1.7; }
-.rules-card h2 { color: #ffd76a; margin: 4px 0 8px; font-family: "STKaiti", "KaiTi", serif; }
+.rules-card h2 { color: #ffd76a; margin: 4px 0 8px; font-family: "Kaiti SC", "STKaiti", "KaiTi", serif; }
 .rules-card h3 { color: #ffb74d; margin: 12px 0 4px; }
 .rules-card .x { position: absolute; right: 14px; top: 12px; background: none; border: none; color: #ccc; font-size: 20px; cursor: pointer; }
 .ftab { border-collapse: collapse; width: 100%; }
@@ -565,16 +572,28 @@ select option { background: #1e120a; color: #ffe8b0; }
   }
   .rules-card { width: 100%; max-width: 440px; max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 18px 16px; border-radius: 18px; }
   .rules-card .x { width: 34px; height: 34px; right: 10px; top: 8px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(255,255,255,.07); font-size: 17px; }
-  .sound-card h2 { text-align: center; font-size: 20px; padding: 0 28px; }
+  .sound-card h2 { text-align: center; font-size: 21px; padding: 0 28px; }
+  .sound-sub { font-size: 13.5px; }
+  .sw-row b { font-size: 15.5px; }
+  .sw-row small { font-size: 13px; }
   #roomModal .rm-head { flex-direction: column; align-items: stretch; gap: 10px; }
   #roomModal .rm-head > div:first-child { text-align: center; }
   #roomModal .rm-head-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  #roomModal .rm-head-btns .pill { padding: 8px 10px; font-size: 12.5px; text-align: center; white-space: nowrap; }
-  #roomModal .rm-cfg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; justify-items: center; font-size: 13px; }
+  #roomModal .rm-head-btns .pill { padding: 9px 10px; font-size: 13.5px; text-align: center; white-space: nowrap; }
+  #roomModal .rm-cfg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; justify-items: center; font-size: 14px; }
+  #roomModal .rm-seat b { font-size: 15px; }
+  #roomModal .rm-tag { font-size: 12px; }
+  #roomModal .rm-hint { font-size: 13.5px; }
   #roomModal .lb-btns .pill.ghost { grid-column: 1 / -1; width: 100%; }
   .rm-seats { gap: 8px; }
   .rm-seat { padding: 10px 6px; }
-  .ftab td { padding: 6px 4px; font-size: 12.5px; }
+  .rules-card { font-size: 15px; }
+  .ftab td { padding: 7px 4px; font-size: 13.5px; }
+  .ft-desc { font-size: 12.5px; }
+  .btab { font-size: 14px; }
+  .f-row { font-size: 14px; }
+  .f-check { font-size: 13.5px; }
+  .f-check small { font-size: 12px; }
   .ft-tiles .itile { width: 18px; height: 25px; }
 }
 
@@ -612,7 +631,10 @@ select option { background: #1e120a; color: #ffe8b0; }
 .chat-dot { position: absolute; right: -2px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: #ff4444; box-shadow: 0 0 6px #ff4444; }
 #chatPop { position: fixed; right: 12px; top: 52px; width: min(320px, 90vw); max-height: min(410px, 76dvh); display: none; flex-direction: column; gap: 8px; background: rgba(22,13,8,.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(235,200,125,.32); border-radius: 16px; padding: 10px; z-index: 340; box-shadow: 0 14px 40px rgba(0,0,0,.65); }
 #chatPop.show { display: flex; }
-.chat-head { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 600; color: #fae7b6; padding-bottom: 6px; border-bottom: 1px solid rgba(235,200,125,.16); }
+#chatPop.dragging { opacity: .94; box-shadow: 0 20px 50px rgba(0,0,0,.8); border-color: rgba(242,201,107,.65); }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13.5px; font-weight: 600; color: #fae7b6; padding-bottom: 6px; border-bottom: 1px solid rgba(235,200,125,.16); cursor: move; touch-action: none; user-select: none; }
+.chat-head > span:nth-child(2) { flex: 1; }
+.chat-grip { font-size: 13px; letter-spacing: -1px; color: rgba(235,200,125,.55); line-height: 1; padding-right: 2px; }
 .chat-head button { cursor: pointer; background: none; border: none; color: #c9b98a; font-size: 15px; padding: 0 4px; }
 .chat-msgs { flex: 1; min-height: 110px; max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; font-size: 12.5px; user-select: text; }
 .chat-empty { text-align: center; color: rgba(220,202,166,.6); padding: 26px 8px; font-size: 12px; }
@@ -766,37 +788,37 @@ select option { background: #1e120a; color: #ffe8b0; }
   #topbar button { min-height: 30px; padding: 0 8px; font-size: 12px; border-radius: 14px; }
   #topbar button .tb-l { font-size: 11px; }
   body:not(.hint-closed) #topbar { right: min(338px, 47vw); }
-  #chatPop { top: 40px !important; right: 10px !important; }
+  #chatPop { top: 44px; right: 10px; }
   .lb-card { width: min(640px, 92vw); max-height: calc(100dvh - 34px); margin-top: 26px; padding: 2px 6px 8px; }
   .lb-panel { padding: 8px 14px 8px; border-radius: 14px; }
   .lb-top-row { padding: 5px 12px 4px; gap: 6px; }
-  .acct-bar { padding: 0; font-size: 11px; }
+  .acct-bar { padding: 0; font-size: 12px; }
   .acct-me { padding: 2px 10px 2px 3px; }
   .acct-me img { width: 24px; height: 24px; }
   .acct-btns { padding: 2px; }
-  .ab-sm { padding: 3px 8px; font-size: 11px; }
-  .sound-fab { padding: 5px 10px; font-size: 11px; }
+  .ab-sm { padding: 3px 9px; font-size: 12px; }
+  .sound-fab { padding: 5px 10px; font-size: 12px; }
   .logo { margin: 0 0 2px; gap: 10px; }
   .logo span { font-size: 28px; letter-spacing: 5px; }
-  .logo em.seal { writing-mode: horizontal-tb; font-size: 10.5px; padding: 2px 6px; letter-spacing: 1px; }
+  .logo em.seal { writing-mode: horizontal-tb; font-size: 11px; padding: 2px 6px; letter-spacing: 1px; }
   .mode-tabs { gap: 28px; margin: 0 0 5px; }
-  .mode-tabs button { padding: 2px 4px 4px; font-size: 13px; }
+  .mode-tabs button { padding: 2px 4px 4px; font-size: 13.5px; }
   .lb-sec { margin: 0; padding: 0 0 6px; }
   .lb-sec:last-child { padding: 6px 0 0; }
-  .lb-t { font-size: 11px; margin-bottom: 4px; }
-  .presets button { padding: 3px 4px; font-size: 12px; }
+  .lb-t { font-size: 12px; margin-bottom: 4px; }
+  .presets button { padding: 3px 4px; font-size: 12.5px; }
   .opps { margin-top: 6px; gap: 10px; }
   .opp { padding: 0; display: flex; align-items: center; justify-content: center; gap: 6px; max-width: none; }
   .opp img { width: 28px; height: 28px; margin: 0; }
-  .opp span { margin: 0; font-size: 11.5px; }
-  .opp select { font-size: 11px; padding: 1px 5px; }
-  .lvdesc { margin-top: 4px; font-size: 10.5px; line-height: 1.25; }
-  .opt-panel { gap: 5px; font-size: 11.5px; }
+  .opp span { margin: 0; font-size: 12.5px; }
+  .opp select { font-size: 12px; padding: 1px 5px; }
+  .lvdesc { margin-top: 4px; font-size: 11.5px; line-height: 1.25; }
+  .opt-panel { gap: 5px; font-size: 12px; }
   .opt-toggles { grid-template-columns: repeat(6, 1fr); gap: 4px; justify-items: center; padding: 0; }
-  .opt-toggles label { padding: 0; gap: 3px; font-size: 11px; }
+  .opt-toggles label { padding: 0; gap: 3px; font-size: 12px; }
   .opt-toggles input { width: 13px; height: 13px; }
-  .opt-selects { padding-top: 0; gap: 6px; font-size: 11px; }
-  .opt-selects select { padding: 1px 5px; font-size: 11px; min-width: 50px; }
+  .opt-selects { padding-top: 0; gap: 6px; font-size: 12px; }
+  .opt-selects select { padding: 1px 5px; font-size: 12px; min-width: 50px; }
   .lb-btns { margin-top: 8px; gap: 12px; }
   .pill { padding: 6px 18px; font-size: 13px; }
   .pill.big { padding: 7px 34px; font-size: 15px; }

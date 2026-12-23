@@ -21,6 +21,7 @@ const {
   json,
 } = await import("../src/auth.js");
 const {
+  handleAdminLogins,
   handleAdminMatches,
   handleAdminOverview,
   handleAdminRevokeSessions,
@@ -195,6 +196,7 @@ async function handleApi(request) {
 
   if (pathname === "/api/admin/overview" && method === "GET") return await handleAdminOverview(request, env);
   if (pathname === "/api/admin/users" && method === "GET") return await handleAdminUsers(request, env);
+  if (pathname === "/api/admin/logins" && method === "GET") return await handleAdminLogins(request, env);
   if (pathname === "/api/admin/matches" && method === "GET") return await handleAdminMatches(request, env);
   const adminScoreMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/score$/);
   if (adminScoreMatch && method === "POST") return await handleAdminSetScore(request, env, decodeURIComponent(adminScoreMatch[1]));

@@ -11,6 +11,7 @@ import {
   json,
 } from "./auth.js";
 import {
+  handleAdminLogins,
   handleAdminMatches,
   handleAdminOverview,
   handleAdminRevokeSessions,
@@ -161,6 +162,9 @@ export default {
       }
       if (pathname === "/api/admin/users" && method === "GET") {
         return await handleAdminUsers(request, env);
+      }
+      if (pathname === "/api/admin/logins" && method === "GET") {
+        return await handleAdminLogins(request, env);
       }
       if (pathname === "/api/admin/matches" && method === "GET") {
         return await handleAdminMatches(request, env);

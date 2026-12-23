@@ -809,9 +809,57 @@
       if ($('#chatDot')) $('#chatDot').style.display = 'none';
       const el = $('#chatMsgs');
       if (el) el.scrollTop = el.scrollHeight;
-      setTimeout(() => { try { $('#chatInput') && $('#chatInput').focus(); } catch {} }, 60);
+      if (chatPos) clampChatPop();
+      setTimeout(() => { try { if (!isTouchDevice()) $('#chatInput') && $('#chatInput').focus(); } catch {} }, 60);
     }
   }
+  const isTouchDevice = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  let chatPos = null;
+  function clampChatPop() {
+    const pop = $('#chatPop');
+    if (!pop || !pop.classList.contains('show')) return;
+    const r = pop.getBoundingClientRect();
+    const minTop = 8;
+    const maxLeft = Math.max(6, window.innerWidth - r.width - 6);
+    const maxTop = Math.max(minTop, window.innerHeight - r.height - 6);
+    const left = Math.max(6, Math.min(maxLeft, chatPos ? chatPos.left : r.left));
+    const top = Math.max(minTop, Math.min(maxTop, chatPos ? chatPos.top : r.top));
+    chatPos = { left, top };
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    pop.style.right = 'auto';
+    pop.style.bottom = 'auto';
+  }
+  function initChatDrag() {
+    const pop = $('#chatPop');
+    const head = pop && pop.querySelector('.chat-head');
+    if (!pop || !head) return;
+    let drag = null;
+    head.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      const r = pop.getBoundingClientRect();
+      drag = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top };
+      try { head.setPointerCapture(e.pointerId); } catch {}
+      pop.classList.add('dragging');
+      e.preventDefault();
+    });
+    head.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.pid) return;
+      chatPos = { left: drag.ox + (e.clientX - drag.sx), top: drag.oy + (e.clientY - drag.sy) };
+      clampChatPop();
+    });
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.pid) return;
+      try { head.releasePointerCapture(e.pointerId); } catch {}
+      drag = null;
+      pop.classList.remove('dragging');
+    };
+    head.addEventListener('pointerup', endDrag);
+    head.addEventListener('pointercancel', endDrag);
+    window.addEventListener('resize', () => { if (chatPos) clampChatPop(); });
+    window.addEventListener('orientationchange', () => setTimeout(() => { if (chatPos) clampChatPop(); }, 150));
+  }
+  initChatDrag();
   function sendChatText(raw) {
     const text = String(raw || '').trim().slice(0, 120);
     if (!text) return;
