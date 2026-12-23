@@ -171,6 +171,33 @@ export async function handleAdminRevokeSessions(request, env, targetId) {
   return json({ ok: true, revoked: res?.meta?.changes || 0 });
 }
 
+export async function handleAdminDeleteUser(request, env, targetId) {
+  const auth = await requireAdmin(request, env);
+  if (auth.error) return auth.error;
+
+  if (targetId === auth.user.id) {
+    return json({ error: "不能删除当前正在登录的管理员账号" }, 400);
+  }
+  const target = await env.DB.prepare("SELECT id, username, is_admin FROM users WHERE id = ?")
+    .bind(targetId)
+    .first();
+  if (!target) return json({ error: "用户不存在" }, 404);
+  if (target.is_admin) {
+    return json({ error: "为防误删，不能直接删除管理员账号" }, 400);
+  }
+
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(targetId),
+    env.DB.prepare("DELETE FROM login_logs WHERE user_id = ?").bind(targetId),
+    env.DB.prepare("DELETE FROM match_players WHERE user_id = ?").bind(targetId),
+    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(targetId),
+    env.DB.prepare("DELETE FROM matches WHERE id NOT IN (SELECT DISTINCT match_id FROM match_players)"),
+  ]);
+
+  console.log(JSON.stringify({ level: "info", event: "admin_delete_user", admin: auth.user.id, target: targetId }));
+  return json({ ok: true, id: targetId });
+}
+
 export async function handleAdminMatches(request, env) {
   const auth = await requireAdmin(request, env);
   if (auth.error) return auth.error;

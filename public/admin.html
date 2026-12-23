@@ -174,7 +174,8 @@
         <td class="ops">
           <button class="btn sm" data-setscore="${esc(u.id)}" data-cur="${u.score}" data-name="${esc(u.nickname)}">改分</button>
           <button class="btn sm" data-reset="${esc(u.id)}" data-name="${esc(u.nickname)}">重置1000</button>
-          <button class="btn sm danger" data-revoke="${esc(u.id)}" data-name="${esc(u.nickname)}">踢下线</button>
+          <button class="btn sm" data-revoke="${esc(u.id)}" data-name="${esc(u.nickname)}">踢下线</button>
+          ${u.isAdmin ? '' : `<button class="btn sm danger" data-del="${esc(u.id)}" data-name="${esc(u.nickname)}" data-user="${esc(u.username)}">删除账号</button>`}
         </td>
       </tr>`;
     }).join('') || '<tr><td colspan="10" style="text-align:center;color:#b9a582">暂无匹配用户</td></tr>';
@@ -273,7 +274,12 @@
         if (!confirm(`确定强制下线「${btn.dataset.name}」的所有登录会话？`)) return;
         const d = await api(`/api/admin/users/${encodeURIComponent(btn.dataset.revoke)}/revoke`, { method: 'POST' });
         toast(`已下线 ${d.revoked} 个会话`);
-        await loadUsers($('#userQ').value.trim());
+        await loadAll();
+      } else if (btn.dataset.del) {
+        if (!confirm(`确定永久删除账号「${btn.dataset.name} (${btn.dataset.user})」吗？\n\n将会一并清除该账号的积分、登录会话、登录日志及个人战绩（与其他真人同桌的记录仅移除该玩家）。此操作不可恢复！`)) return;
+        await api(`/api/admin/users/${encodeURIComponent(btn.dataset.del)}/delete`, { method: 'POST' });
+        toast('账号及数据已删除');
+        await loadAll();
       }
     } catch (err) {
       toast(err.message);

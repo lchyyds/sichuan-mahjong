@@ -21,6 +21,7 @@ const {
   json,
 } = await import("../src/auth.js");
 const {
+  handleAdminDeleteUser,
   handleAdminLogins,
   handleAdminMatches,
   handleAdminOverview,
@@ -106,7 +107,7 @@ function toWebRequest(req) {
     if (Array.isArray(v)) v.forEach((x) => headers.append(k, x));
     else headers.set(k, String(v));
   }
-  const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  const hasBody = ["POST", "PUT", "PATCH"].includes(req.method);
   return new Request(fullUrl, {
     method: req.method,
     headers,
@@ -202,6 +203,10 @@ async function handleApi(request) {
   if (adminScoreMatch && method === "POST") return await handleAdminSetScore(request, env, decodeURIComponent(adminScoreMatch[1]));
   const adminRevokeMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/revoke$/);
   if (adminRevokeMatch && method === "POST") return await handleAdminRevokeSessions(request, env, decodeURIComponent(adminRevokeMatch[1]));
+  const adminDelMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/delete$/);
+  if (adminDelMatch && method === "POST") return await handleAdminDeleteUser(request, env, decodeURIComponent(adminDelMatch[1]));
+  const adminDelRestMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (adminDelRestMatch && method === "DELETE") return await handleAdminDeleteUser(request, env, decodeURIComponent(adminDelRestMatch[1]));
   const adminRoomMatch = pathname.match(/^\/api\/admin\/rooms\/(\d{4})$/);
   if (adminRoomMatch && method === "GET") return await handleAdminRoomInfo(request, env, ctxShim, adminRoomMatch[1]);
 

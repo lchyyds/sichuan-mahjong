@@ -11,6 +11,7 @@ import {
   json,
 } from "./auth.js";
 import {
+  handleAdminDeleteUser,
   handleAdminLogins,
   handleAdminMatches,
   handleAdminOverview,
@@ -176,6 +177,14 @@ export default {
       const adminRevokeMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/revoke$/);
       if (adminRevokeMatch && method === "POST") {
         return await handleAdminRevokeSessions(request, env, decodeURIComponent(adminRevokeMatch[1]));
+      }
+      const adminDelMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/delete$/);
+      if (adminDelMatch && method === "POST") {
+        return await handleAdminDeleteUser(request, env, decodeURIComponent(adminDelMatch[1]));
+      }
+      const adminDelRestMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+      if (adminDelRestMatch && method === "DELETE") {
+        return await handleAdminDeleteUser(request, env, decodeURIComponent(adminDelRestMatch[1]));
       }
       const adminRoomMatch = pathname.match(/^\/api\/admin\/rooms\/(\d{4})$/);
       if (adminRoomMatch && method === "GET") {
