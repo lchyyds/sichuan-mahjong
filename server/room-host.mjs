@@ -154,7 +154,14 @@ export function createRoomManager(MahjongRoomClass, db, env) {
       }
 
       if (!res || res.status !== 101) {
-        try { realWs.close(1008, "rejected"); } catch {}
+        let reason = "rejected";
+        try {
+          if (res) {
+            const d = await res.json();
+            if (d && d.error) reason = String(d.error).slice(0, 36);
+          }
+        } catch {}
+        try { realWs.close(1008, reason); } catch {}
         return res;
       }
 

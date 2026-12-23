@@ -135,6 +135,7 @@
       this.isOnline = true;
       this.ws = null;
       this.closed = false;
+      this.everOpened = false;
       this.retries = 0;
       this.state = null;
       this.mySrvSeat = 0;
@@ -191,6 +192,7 @@
       const ws = new WebSocket(url);
       this.ws = ws;
       ws.onopen = () => {
+        this.everOpened = true;
         this.retries = 0;
         clearInterval(this.pingIv);
         this.pingIv = setInterval(() => {
@@ -206,7 +208,7 @@
         else if (msg.type === "rtc" && this.voice) this.voice.handleSignal(msg.fromSeat, msg.data);
       };
       ws.onerror = () => {};
-      ws.onclose = (ev) => {
+      ws.onclose = async (ev) => {
         clearInterval(this.pingIv);
         if (this.closed) return;
         if (ev.code === 1000 && ev.reason === "left") return;
@@ -215,6 +217,41 @@
           if (this.cb.onError) this.cb.onError("你的账号已在另一页面/设备进入本房间");
           return;
         }
+        if (ev.code === 1008) {
+          this.closed = true;
+          const msg = ev.reason && ev.reason !== "rejected" ? ev.reason : "无法加入房间（可能已满或已开局）";
+          if (this.cb.onError) this.cb.onError(msg);
+          return;
+        }
+        // WebSocket API hides HTTP 401/409 reasons — inspect immediately when initial join fails
+        if (!this.everOpened) {
+          try {
+            const meRes = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+            if (meRes.ok) {
+              const meData = await meRes.json();
+              if (!meData || !meData.user) {
+                this.closed = true;
+                if (this.cb.onError) this.cb.onError("登录已过期，请重新登录后再加入房间");
+                return;
+              }
+            }
+            const infoRes = await fetch(`/api/rooms/${this.code}`, { cache: "no-store" });
+            if (infoRes.ok) {
+              const info = await infoRes.json();
+              if (info.humans >= 4 && info.onlineHumans >= 4) {
+                this.closed = true;
+                if (this.cb.onError) this.cb.onError("房间已满（4/4）");
+                return;
+              }
+              if (info.phase !== "lobby" && info.phase !== "end" && info.onlineHumans >= info.humans) {
+                this.closed = true;
+                if (this.cb.onError) this.cb.onError("牌局已经开始，无法中途加入");
+                return;
+              }
+            }
+          } catch {}
+        }
+        if (this.closed) return;
         if (this.retries < 5) {
           const delay = Math.min(8000, 1000 * Math.pow(1.6, this.retries++));
           if (this.cb.onStatus) this.cb.onStatus("连接断开，正在自动重连…");

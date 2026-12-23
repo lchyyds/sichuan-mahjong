@@ -216,7 +216,7 @@ async function handleApi(request) {
     for (let tries = 0; tries < 6; tries++) {
       const code = randomRoomCode();
       const info = await roomManager.getByName(code).fetch(new Request(`https://room.internal/info?code=${code}`)).then((r) => r.json());
-      if (info.humans === 0 || info.phase === "lobby") return json({ code });
+      if (info.humans === 0) return json({ code });
     }
     return json({ code: randomRoomCode() });
   }

@@ -207,7 +207,7 @@ export default {
           const code = randomRoomCode();
           const stub = ns.getByName(code);
           const info = await stub.fetch(new Request(`https://room.internal/info?code=${code}`)).then((r) => r.json());
-          if (info.humans === 0 || info.phase === "lobby") {
+          if (info.humans === 0) {
             return json({ code });
           }
         }

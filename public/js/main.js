@@ -527,8 +527,38 @@
   }
 
   // ===== 联网好友房 =====
+  function showAppToast(msg) {
+    const old = document.querySelector('.app-toast');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'app-toast';
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+  async function copyTextSafe(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return true; } catch {}
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;font-size:16px;opacity:0;';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) return true;
+    } catch {}
+    return false;
+  }
+
   let joiningRoom = false;
   let joinTimer = null;
+  let copyTimer = null;
   function setJoinBusy(busy, label) {
     joiningRoom = !!busy;
     clearTimeout(joinTimer);
@@ -536,7 +566,7 @@
     const bj = $('#btnJoinRoom');
     if (bc) {
       bc.disabled = joiningRoom;
-      if (!joiningRoom) bc.textContent = '🀄 创建好友房';
+      if (!joiningRoom) bc.textContent = '创建好友房';
       else if (label === 'create') bc.textContent = '正在创建…';
     }
     if (bj) {
@@ -615,7 +645,7 @@
     if (!MJ.Auth.onlineAvailable) { setJoinBusy(false); alert('当前环境不支持联机'); return; }
     if (!MJ.Auth.user) { setJoinBusy(false); pendingRoomAfterAuth = code; openAuth('login'); return; }
     setJoinBusy(true, fromCreate ? 'create' : 'join');
-    ui.toast && ui.toast(`正在进入房间 ${code}…`);
+    showAppToast(`正在进入房间 ${code}…`);
     applyAudioState(false);
     MJ.Audio.init();
     if (game) game.abort();
@@ -665,7 +695,7 @@
           renderRoomLobby(game.state);
         }
       },
-      onStatus: (msg) => ui.toast && ui.toast(msg),
+      onStatus: (msg) => showAppToast(msg),
       onError: (msg) => { setJoinBusy(false); alert(msg); toLobby(true); },
       onAuthUpdate: () => renderAcctBar(),
       onChat: (item) => appendChatMsg(item),
@@ -675,14 +705,43 @@
     ui.attach(game);
   }
 
+  function extractRoomCode(raw) {
+    const s = String(raw || '');
+    const m = s.match(/room=(\d{4})/) || s.match(/(\d{4})/);
+    return m ? m[1] : s.replace(/\D/g, '').slice(0, 4);
+  }
   $('#btnCreateRoom').onclick = () => { MJ.Audio.button(); createAndJoinRoom(); };
-  $('#btnJoinRoom').onclick = () => { MJ.Audio.button(); joinOnlineRoom($('#joinCode').value); };
+  $('#btnJoinRoom').onclick = () => { MJ.Audio.button(); joinOnlineRoom(extractRoomCode($('#joinCode').value)); };
+  $('#joinCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); MJ.Audio.button(); joinOnlineRoom(extractRoomCode($('#joinCode').value)); }
+  });
+  $('#joinCode').addEventListener('paste', (e) => {
+    const txt = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+    const extracted = extractRoomCode(txt);
+    if (extracted.length === 4) {
+      e.preventDefault();
+      $('#joinCode').value = extracted;
+    }
+  });
+  $('#joinCode').addEventListener('input', () => {
+    const raw = $('#joinCode').value;
+    const cleaned = raw.length > 4 ? extractRoomCode(raw) : raw.replace(/\D/g, '').slice(0, 4);
+    if (raw !== cleaned) $('#joinCode').value = cleaned;
+  });
   $('#rmCopy').onclick = async () => {
-    const code = $('#rmCode').textContent;
+    const code = String($('#rmCode').textContent || '').replace(/\D/g, '');
+    if (code.length !== 4) { showAppToast('房间号尚未就绪，请稍等一秒再复制'); return; }
     const link = `${location.origin}/?room=${code}`;
-    try { await navigator.clipboard.writeText(link); $('#rmCopy').textContent = '✅ 已复制链接'; }
-    catch { prompt('复制此链接发给好友：', link); }
-    setTimeout(() => ($('#rmCopy').textContent = '📋 复制邀请链接'), 1800);
+    const btn = $('#rmCopy');
+    const ok = await copyTextSafe(link);
+    clearTimeout(copyTimer);
+    if (ok) {
+      btn.textContent = '✅ 已复制链接';
+      showAppToast(`已复制邀请链接（房号 ${code}）`);
+    } else {
+      prompt('复制此链接发给好友：', link);
+    }
+    copyTimer = setTimeout(() => { btn.textContent = '📋 复制邀请链接'; }, 1800);
   };
   ['rmSwap', 'rmJiadi', 'rmAllowHint', 'rmCap'].forEach((id) => {
     $('#' + id).onchange = () => {
@@ -706,7 +765,9 @@
   };
   $('#rmLeave').onclick = () => {
     MJ.Audio.button();
+    setJoinBusy(false);
     $('#roomModal').classList.remove('show');
+    if ($('#rmMic')) { $('#rmMic').textContent = '🎤 开麦'; $('#rmMic').classList.remove('mic-on'); }
     if (game && game.isOnline) game.leave(true);
     saveLastRoom(null);
     game = null;
@@ -715,6 +776,8 @@
   };
 
   function toLobby(permanent = true) {
+    setJoinBusy(false);
+    if ($('#rmMic')) { $('#rmMic').textContent = '🎤 开麦'; $('#rmMic').classList.remove('mic-on'); }
     if (game) {
       if (game.isOnline) {
         game.leave(permanent);
